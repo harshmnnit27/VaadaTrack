@@ -18,7 +18,7 @@ mongoose.connect(process.env.MONGO_URI || 'mongodb://localhost:27017/vaadatrack'
   const query = "What are the economic promises?";
   
   try {
-      const relevantChunks = ragService.retrieveRelevantChunks(
+      const relevantChunks = await ragService.retrieveRelevantChunks(
         query,
         manifesto.chunks,
         5

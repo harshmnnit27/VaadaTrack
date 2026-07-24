@@ -4,7 +4,7 @@ const text = "Communist Party of India (Marxist) — 2024 The Communist Party of
 
 const chunks = ragService.chunkText(text);
 
-ragService.embedChunks(chunks).then(embedded => {
+ragService.embedChunks(chunks).then(async embedded => {
     // Simulate what Mongoose does (strips vocabulary)
     const dbChunks = embedded.map(c => ({
         text: c.text,
@@ -15,7 +15,7 @@ ragService.embedChunks(chunks).then(embedded => {
     
     // Now retrieve
     const query = "What are their economic promises?";
-    const relevant = ragService.retrieveRelevantChunks(query, dbChunks, 5);
+    const relevant = await ragService.retrieveRelevantChunks(query, dbChunks, 5);
     console.log("Retrieved chunks:", relevant.length);
     if (relevant.length > 0) {
         console.log("First chunk score:", relevant[0].score);

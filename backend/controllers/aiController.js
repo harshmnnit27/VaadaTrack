@@ -45,7 +45,7 @@ const askManifesto = async (req, res) => {
     });
   }
 
-  const relevantChunks = ragService.retrieveRelevantChunks(
+  const relevantChunks = await ragService.retrieveRelevantChunks(
     query,
     manifesto.chunks,
     5
@@ -107,12 +107,13 @@ const extractPromises = async (req, res) => {
     'Infrastructure', 'Employment', 'Environment', 'Social Welfare',
     'Taxation', 'Foreign Policy', 'Governance', 'Technology', 'Other'];
 
-  const previewPromises = promises.map((p) => {
+  const previewPromises = await Promise.all(promises.map(async (p) => {
     let isDuplicate = false;
     let duplicateOf = null;
 
     if (embeddedExisting.length > 0) {
-      const match = ragService.retrieveRelevantChunks(`${p.title} ${p.description}`, embeddedExisting, 1)[0];
+      const matches = await ragService.retrieveRelevantChunks(`${p.title} ${p.description}`, embeddedExisting, 1);
+      const match = matches[0];
       if (match && match.score > 0.6) {
         isDuplicate = true;
         duplicateOf = match.originalTitle;
@@ -140,7 +141,7 @@ const extractPromises = async (req, res) => {
       isDuplicate,
       duplicateOf
     };
-  });
+  }));
 
   res.json({
     extracted: promises.length,
@@ -206,13 +207,13 @@ const compareManifestos = async (req, res) => {
       });
     }
 
-    const chunks1 = ragService.retrieveRelevantChunks(
+    const chunks1 = await ragService.retrieveRelevantChunks(
       topic,
       m1.chunks || [],
       3
     );
 
-    const chunks2 = ragService.retrieveRelevantChunks(
+    const chunks2 = await ragService.retrieveRelevantChunks(
       topic,
       m2.chunks || [],
       3
