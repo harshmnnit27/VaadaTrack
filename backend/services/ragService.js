@@ -1,17 +1,40 @@
 /**
- * RAG Service - Neural Embeddings using Xenova/transformers
+ * RAG Service - Neural Embeddings using Xenova/transformers (via Worker Thread)
  */
 
-let pipelineInstance = null;
+const { Worker } = require('worker_threads');
+const path = require('path');
 
-// Lazy load the pipeline to avoid blocking the main thread on startup
-const getPipeline = async () => {
-  if (!pipelineInstance) {
-    const { pipeline } = await import('@xenova/transformers');
-    // Using a popular, lightweight sentence transformer model
-    pipelineInstance = await pipeline('feature-extraction', 'Xenova/all-MiniLM-L6-v2');
+let worker = null;
+let messageIdCounter = 0;
+const pendingRequests = new Map();
+
+const getWorker = () => {
+  if (!worker) {
+    worker = new Worker(path.join(__dirname, '../workers/embeddingWorker.js'));
+    worker.on('message', (response) => {
+      const { id, success, data, error } = response;
+      if (pendingRequests.has(id)) {
+        const { resolve, reject } = pendingRequests.get(id);
+        pendingRequests.delete(id);
+        if (success) {
+          resolve(data);
+        } else {
+          reject(new Error(error));
+        }
+      }
+    });
+    worker.on('error', (error) => {
+      console.error('Worker error:', error);
+    });
+    worker.on('exit', (code) => {
+      if (code !== 0) {
+        console.error(`Worker stopped with exit code ${code}`);
+      }
+      worker = null; // Recreate if it dies
+    });
   }
-  return pipelineInstance;
+  return worker;
 };
 
 // Word-based chunking
@@ -57,19 +80,16 @@ const detectCategory = (text) => {
   return 'Other';
 };
 
-// Generate neural embeddings for an array of chunks
+// Generate neural embeddings for an array of chunks using the Worker Thread
 const embedChunks = async (chunks) => {
   if (!chunks.length) return [];
-  const extractor = await getPipeline();
+  const w = getWorker();
+  const id = ++messageIdCounter;
   
-  const embeddedChunks = [];
-  for (const chunk of chunks) {
-    const output = await extractor(chunk.text, { pooling: 'mean', normalize: true });
-    const embedding = Array.from(output.data);
-    embeddedChunks.push({ ...chunk, embedding });
-  }
-  
-  return embeddedChunks;
+  return new Promise((resolve, reject) => {
+    pendingRequests.set(id, { resolve, reject });
+    w.postMessage({ id, type: 'EMBED_CHUNKS', payload: chunks });
+  });
 };
 
 // Calculate cosine similarity between two dense vectors
@@ -83,12 +103,17 @@ const cosineSimilarity = (a, b) => {
   return (na === 0 || nb === 0) ? 0 : dot / (Math.sqrt(na) * Math.sqrt(nb));
 };
 
+// Retrieve relevant chunks by sending the query to the worker
 const retrieveRelevantChunks = async (query, chunks, topK = 5) => {
   if (!chunks || chunks.length === 0) return [];
   
-  const extractor = await getPipeline();
-  const output = await extractor(query, { pooling: 'mean', normalize: true });
-  const qVec = Array.from(output.data);
+  const w = getWorker();
+  const id = ++messageIdCounter;
+  
+  const qVec = await new Promise((resolve, reject) => {
+    pendingRequests.set(id, { resolve, reject });
+    w.postMessage({ id, type: 'EMBED_QUERY', payload: query });
+  });
 
   return chunks
     .map(c => {
@@ -99,7 +124,7 @@ const retrieveRelevantChunks = async (query, chunks, topK = 5) => {
       };
     })
     .sort((a, b) => b.score - a.score)
-    .slice(0, topK); // Use topK here instead of hardcoding 8
+    .slice(0, topK);
 };
 
 module.exports = { chunkText, embedChunks, retrieveRelevantChunks, detectCategory };
