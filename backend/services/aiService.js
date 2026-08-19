@@ -9,7 +9,7 @@ const summarizeManifesto = async (text) => {
   const truncated = text.slice(0, 15000);
 
   const completion = await groq.chat.completions.create({
-    model: "llama-3.3-70b-versatile",
+    model: "openai/gpt-oss-120b",
     messages: [
       {
         role: "user",
@@ -35,7 +35,7 @@ const extractCategories = async (text) => {
   const truncated = text.slice(0, 10000);
 
   const completion = await groq.chat.completions.create({
-    model: "llama-3.3-70b-versatile",
+    model: "openai/gpt-oss-120b",
     messages: [
       {
         role: "user",
@@ -78,7 +78,7 @@ const extractPromises = async (text, category = null) => {
   const extractFromChunk = async (chunkText) => {
     try {
       const completion = await groq.chat.completions.create({
-        model: "llama-3.3-70b-versatile",
+        model: "openai/gpt-oss-120b",
         response_format: { type: "json_object" },
         messages: [
           {
@@ -125,10 +125,10 @@ ${chunkText}
   // Deduplication based on title to ensure robustness
   const uniquePromises = [];
   const seenTitles = new Set();
-  
+
   for (const p of allPromises) {
     if (!p.title || !p.description) continue;
-    
+
     // Normalize string to help catch duplicates
     const normalizedTitle = p.title.toLowerCase().trim().replace(/[^a-z0-9]/g, '');
     if (!seenTitles.has(normalizedTitle) && normalizedTitle.length > 5) {
@@ -149,7 +149,7 @@ const analyzePromiseFulfillment = async (promise, evidenceTexts) => {
   const evidenceSummary = evidenceTexts.join("\n").slice(0, 8000);
 
   const completion = await groq.chat.completions.create({
-    model: "llama-3.3-70b-versatile",
+    model: "openai/gpt-oss-120b",
     messages: [
       {
         role: "user",
@@ -209,7 +209,7 @@ const answerFromContext = async (
     .slice(0, 15000);
 
   const completion = await groq.chat.completions.create({
-    model: "llama-3.3-70b-versatile",
+    model: "openai/gpt-oss-120b",
     messages: [
       {
         role: "system",
@@ -250,7 +250,7 @@ const chatWithAI = async (messages) => {
     .join("\n");
 
   const completion = await groq.chat.completions.create({
-    model: "llama-3.3-70b-versatile",
+    model: "openai/gpt-oss-120b",
     messages: [
       {
         role: "system",

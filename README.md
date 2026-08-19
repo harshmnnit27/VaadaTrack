@@ -6,7 +6,7 @@
 
 ## ✨ Features
 
-- **🤖 AI-Powered "Ask Manifesto" Chat:** Ask complex questions about a specific party's promises and get accurate, context-aware answers powered by Groq and LLaMA 3.
+- **🤖 AI-Powered "Ask Manifesto" Chat:** Ask complex questions about a specific party's promises and get accurate, context-aware answers powered by Groq and openai/gpt-oss-120b.
 - **📊 Cross-Party Comparison:** Select multiple political parties and instantly compare their manifestos side-by-side on key issues like Healthcare, Economy, and Education.
 - **🛡️ Secure Admin Dashboard:** Protected routes allowing administrators to upload new manifesto PDFs, extract text, generate semantic embeddings, and sync them to the database.
 - **⚡ Multi-Threaded RAG Pipeline:** Uses Node.js `worker_threads` and `@xenova/transformers` (`all-MiniLM-L6-v2`) for local, zero-cost, and non-blocking semantic embeddings.
@@ -88,7 +88,7 @@ The app will be available at `http://vaada-track-ten.vercel.app`.
 1. **Ingestion:** Admins upload a PDF manifesto. The backend parses the PDF into raw text and generates an AI summary and category list asynchronously.
 2. **Chunking & Threaded Embeddings:** The text is split into semantic 100-word chunks. We send these chunks to a background **Worker Thread** running the `all-MiniLM-L6-v2` neural network locally via Xenova. This keeps the main Node.js event loop completely unblocked. The vectors are saved directly in the MongoDB manifesto document.
 3. **Retrieval:** When a user asks a question, the user's query is also embedded by the worker thread. We calculate cosine similarity between the query vector and the manifesto chunks, pulling the top 5 most relevant sections.
-4. **Generation:** The relevant context is injected into a prompt and sent to Groq's LLaMA 3 model to generate a highly accurate, hallucination-free response.
+4. **Generation:** The relevant context is injected into a prompt and sent to Groq's openai/gpt-oss-120b model to generate a highly accurate, hallucination-free response.
 
 ## 📄 License
 This project is licensed under the MIT License.
