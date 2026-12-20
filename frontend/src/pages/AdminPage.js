@@ -1,11 +1,11 @@
 import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { partyAPI, promiseAPI, aiAPI, manifestoAPI } from '../services/api';
 import { LoadingSpinner, StatusBadge, CategoryBadge } from '../components/common';
 import ReactMarkdown from 'react-markdown';
 
-const TABS = ['parties', 'promises', 'extract-ai', 'analyze-ai'];
+const TABS = ['parties', 'promises', 'evidence', 'extract-ai', 'analyze-ai'];
 
 export default function AdminPage() {
   const { user, isAdmin, loading } = useAuth();
@@ -50,6 +50,7 @@ export default function AdminPage() {
 
       {activeTab === 'parties' && <ManageParties />}
       {activeTab === 'promises' && <ManagePromises />}
+      {activeTab === 'evidence' && <ModerateEvidence />}
       {activeTab === 'extract-ai' && <ExtractPromises />}
       {activeTab === 'analyze-ai' && <AnalyzePromises />}
     </div>
@@ -256,6 +257,115 @@ function ManagePromises() {
                   {['Fulfilled', 'Partially Fulfilled', 'Pending', 'Broken'].map(s => <option key={s}>{s}</option>)}
                 </select>
                 <button onClick={() => handleDelete(p._id)} className="text-xs text-red-500 hover:underline">Del</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/* ── Moderate Pending Evidence ── */
+function ModerateEvidence() {
+  const [items, setItems] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [busyId, setBusyId] = useState(null);
+
+  const load = () => {
+    setLoading(true);
+    promiseAPI.getPendingEvidence()
+      .then(r => setItems(r.data || []))
+      .catch(console.error)
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(load, []);
+
+  const handleAction = async (promiseId, evidenceId, action) => {
+    setBusyId(evidenceId);
+    try {
+      if (action === 'delete') {
+        if (!window.confirm('Delete this submitted evidence?')) {
+          setBusyId(null);
+          return;
+        }
+        await promiseAPI.deleteEvidence(promiseId, evidenceId);
+      } else {
+        await promiseAPI.reviewEvidence(promiseId, evidenceId, action);
+      }
+      setItems(prev => prev.filter(item => item.evidence._id !== evidenceId));
+    } catch (e) {
+      alert(e.response?.data?.message || 'Action failed');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  return (
+    <div>
+      <div className="rounded-lg p-4 mb-5 text-sm border" style={{ backgroundColor: 'rgba(245,158,11,0.08)', borderColor: 'rgba(245,158,11,0.2)', color: 'var(--text-soft)' }}>
+        <strong style={{ color: '#f59e0b' }}>Evidence Moderation Queue</strong> — Review user-submitted sources before they appear publicly and feed into AI promise verification.
+      </div>
+
+      {loading ? <LoadingSpinner /> : items.length === 0 ? (
+        <div className="card p-10 text-center text-sm" style={{ color: 'var(--text-muted)' }}>
+          No pending evidence submissions. You&apos;re all caught up!
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {items.map(({ promiseId, promiseTitle, election, party, evidence }) => (
+            <div key={evidence._id} className="card p-4">
+              <div className="flex items-start justify-between gap-4 flex-wrap">
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap mb-1">
+                    <span className="font-semibold text-sm" style={{ color: 'var(--text)' }}>{evidence.title}</span>
+                    <span className="text-[11px] px-1.5 py-0.5 rounded capitalize" style={{ backgroundColor: 'var(--bg-muted)', color: 'var(--text-soft)' }}>
+                      {(evidence.type || 'news').replace('_', ' ')}
+                    </span>
+                  </div>
+                  {evidence.description && (
+                    <p className="text-xs mb-2" style={{ color: 'var(--text-soft)' }}>{evidence.description}</p>
+                  )}
+                  <div className="flex items-center gap-3 flex-wrap text-xs" style={{ color: 'var(--text-muted)' }}>
+                    <Link to={`/promises/${promiseId}`} className="hover:underline" style={{ color: 'var(--primary)' }}>
+                      {party?.abbreviation ? `${party.abbreviation} · ` : ''}{promiseTitle} ({election})
+                    </Link>
+                    {evidence.url && (
+                      <a href={evidence.url} target="_blank" rel="noopener noreferrer" className="hover:underline" style={{ color: '#10b981' }}>
+                        {evidence.source || 'Open Link'} →
+                      </a>
+                    )}
+                    {evidence.submittedBy?.name && (
+                      <span>Submitted by {evidence.submittedBy.name}</span>
+                    )}
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 flex-shrink-0">
+                  <button
+                    disabled={busyId === evidence._id}
+                    onClick={() => handleAction(promiseId, evidence._id, 'approved')}
+                    className="text-xs px-3 py-1.5 rounded font-medium text-white disabled:opacity-50"
+                    style={{ backgroundColor: '#10b981' }}
+                  >
+                    Approve
+                  </button>
+                  <button
+                    disabled={busyId === evidence._id}
+                    onClick={() => handleAction(promiseId, evidence._id, 'rejected')}
+                    className="text-xs px-3 py-1.5 rounded font-medium text-white disabled:opacity-50"
+                    style={{ backgroundColor: '#f59e0b' }}
+                  >
+                    Reject
+                  </button>
+                  <button
+                    disabled={busyId === evidence._id}
+                    onClick={() => handleAction(promiseId, evidence._id, 'delete')}
+                    className="text-xs text-red-500 hover:underline disabled:opacity-50"
+                  >
+                    Delete
+                  </button>
+                </div>
               </div>
             </div>
           ))}

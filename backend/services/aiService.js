@@ -146,15 +146,18 @@ ${chunkText}
 
 // Analyze promise fulfillment
 const analyzePromiseFulfillment = async (promise, evidenceTexts) => {
-  const evidenceSummary = evidenceTexts.join("\n").slice(0, 8000);
+  const evidenceSummary = evidenceTexts.length
+    ? evidenceTexts.join("\n").slice(0, 8000)
+    : "No approved evidence has been attached yet.";
 
   const completion = await groq.chat.completions.create({
     model: "openai/gpt-oss-120b",
+    response_format: { type: "json_object" },
     messages: [
       {
         role: "user",
         content: `
-Analyze whether this promise has been fulfilled.
+Analyze whether this political promise has been fulfilled based ONLY on the evidence provided.
 
 PROMISE:
 ${promise.title}
@@ -165,12 +168,12 @@ ${promise.description}
 EVIDENCE:
 ${evidenceSummary}
 
-Return ONLY JSON:
+Return ONLY JSON with status set to one of: "Fulfilled", "Partially Fulfilled", "Broken", or "Pending" (use "Pending" if evidence is insufficient):
 
 {
-  "status":"Fulfilled",
-  "analysis":"...",
-  "score":85
+  "status": "Fulfilled",
+  "analysis": "...",
+  "score": 85
 }
 `,
       },
@@ -190,8 +193,8 @@ Return ONLY JSON:
     console.error("Analyze Promise Error:", error);
 
     return {
-      status: "Unverifiable",
-      analysis: "Could not analyze",
+      status: "Pending",
+      analysis: "Could not parse AI analysis response.",
       score: 0,
     };
   }

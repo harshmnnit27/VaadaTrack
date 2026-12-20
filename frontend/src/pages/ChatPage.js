@@ -1,6 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { aiAPI, manifestoAPI, partyAPI } from '../services/api';
 import { LoadingSpinner } from '../components/common';
+import CitationList from '../components/common/CitationList';
 import ReactMarkdown from 'react-markdown';
 
 export default function ChatPage() {
@@ -38,18 +39,17 @@ export default function ChatPage() {
 
     try {
       let response;
+      let sources = [];
       if (mode === 'rag' && selectedManifesto) {
         const { data } = await aiAPI.askManifesto(selectedManifesto, input);
         response = data.answer;
-        if (data.sources?.length) {
-          response += '\n\n📄 *Sources:* ' + data.sources[0].category;
-        }
+        sources = data.sources || [];
       } else {
         const apiMessages = newMessages.map(m => ({ role: m.role, content: m.content }));
         const { data } = await aiAPI.chat(apiMessages);
         response = data.response;
       }
-      setMessages(prev => [...prev, { role: 'assistant', content: response }]);
+      setMessages(prev => [...prev, { role: 'assistant', content: response, sources }]);
     } catch (e) {
       setMessages(prev => [...prev, { role: 'assistant', content: '❌ Error: ' + (e.response?.data?.message || e.message) }]);
     } finally {
@@ -119,9 +119,12 @@ export default function ChatPage() {
               {msg.role === 'user' ? (
                 <div className="whitespace-pre-wrap leading-relaxed">{msg.content}</div>
               ) : (
-                <div className="prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed prose-li:marker:text-primary">
-                  <ReactMarkdown>{msg.content}</ReactMarkdown>
-                </div>
+                <>
+                  <div className="prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed prose-li:marker:text-primary">
+                    <ReactMarkdown>{msg.content}</ReactMarkdown>
+                  </div>
+                  <CitationList sources={msg.sources} title="Manifesto Citations" />
+                </>
               )}
             </div>
           </div>

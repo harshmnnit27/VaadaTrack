@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { manifestoAPI, partyAPI, aiAPI } from '../services/api';
-import { LoadingSpinner, EmptyState } from '../components/common';
+import { LoadingSpinner, EmptyState, CategoryBadge } from '../components/common';
+import CitationList from '../components/common/CitationList';
 import { useAuth } from '../context/AuthContext';
 import ReactMarkdown from 'react-markdown';
 
@@ -13,6 +14,7 @@ export default function ManifestosPage() {
   const [query, setQuery] = useState('');
   const [answer, setAnswer] = useState(null);
   const [asking, setAsking] = useState(false);
+  const [actionBusy, setActionBusy] = useState(false);
 
   // Upload form
   const [showUpload, setShowUpload] = useState(false);
@@ -21,12 +23,56 @@ export default function ManifestosPage() {
   const [uploadMethod, setUploadMethod] = useState('text');
   const [selectedFile, setSelectedFile] = useState(null);
 
+  const refreshManifestos = useCallback(async () => {
+    const { data } = await manifestoAPI.getAll();
+    const list = data || [];
+    setManifestos(list);
+    setSelected(prev => (prev ? list.find(m => m._id === prev._id) || null : null));
+  }, []);
+
   useEffect(() => {
     Promise.all([manifestoAPI.getAll(), partyAPI.getAll()])
       .then(([m, p]) => { setManifestos(m.data || []); setParties(p.data || []); })
       .catch(console.error)
       .finally(() => setLoading(false));
   }, []);
+
+  // Auto-poll while any manifesto is still processing
+  const hasProcessing = manifestos.some(m => m.status === 'processing');
+  useEffect(() => {
+    if (!hasProcessing) return;
+    const timer = setInterval(() => {
+      refreshManifestos().catch(() => {});
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [hasProcessing, refreshManifestos]);
+
+  const handleReindex = async (id) => {
+    setActionBusy(true);
+    try {
+      await manifestoAPI.reindex(id);
+      await refreshManifestos();
+    } catch (e) {
+      alert('Reindex failed: ' + (e.response?.data?.message || e.message));
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleDeleteManifesto = async (id) => {
+    if (!window.confirm('Delete this manifesto permanently?')) return;
+    setActionBusy(true);
+    try {
+      await manifestoAPI.delete(id);
+      setSelected(null);
+      setAnswer(null);
+      await refreshManifestos();
+    } catch (e) {
+      alert('Delete failed: ' + (e.response?.data?.message || e.message));
+    } finally {
+      setActionBusy(false);
+    }
+  };
 
   const getPartyName = (m) => {
     const partyId = m.party?._id || m.party;
@@ -196,9 +242,44 @@ export default function ManifestosPage() {
         <div className="lg:col-span-2">
           {selected ? (
             <div className="card p-5">
-              <h2 className="font-semibold mb-1" style={{ color: 'var(--text)' }}>
-                📄 {getPartyName(selected)} — {selected.election}
-              </h2>
+              <div className="flex items-start justify-between gap-3 mb-2 flex-wrap">
+                <div>
+                  <h2 className="font-semibold" style={{ color: 'var(--text)' }}>
+                    📄 {getPartyName(selected)} — {selected.election}
+                  </h2>
+                  <div className="flex items-center gap-2 flex-wrap mt-1 text-xs" style={{ color: 'var(--text-muted)' }}>
+                    <span>{selected.electionType}</span>
+                    {selected.year && <span>· {selected.year}</span>}
+                    {selected.pdfName && <span>· {selected.pdfName}</span>}
+                  </div>
+                </div>
+                {isAdmin && (
+                  <div className="flex items-center gap-2">
+                    <button
+                      onClick={() => handleReindex(selected._id)}
+                      disabled={actionBusy || selected.status === 'processing'}
+                      className="text-xs btn-secondary disabled:opacity-50"
+                    >
+                      Reindex
+                    </button>
+                    <button
+                      onClick={() => handleDeleteManifesto(selected._id)}
+                      disabled={actionBusy}
+                      className="text-xs px-3 py-1.5 rounded-lg border text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 disabled:opacity-50"
+                      style={{ borderColor: 'rgba(239,68,68,0.3)' }}
+                    >
+                      Delete
+                    </button>
+                  </div>
+                )}
+              </div>
+              {selected.categories?.length > 0 && (
+                <div className="flex flex-wrap gap-1.5 mb-3">
+                  {selected.categories.map(cat => (
+                    <CategoryBadge key={cat} category={cat} />
+                  ))}
+                </div>
+              )}
               {selected.summary && (
                 <div className="mb-4 border-l-2 pl-3 prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed" style={{ color: 'var(--text-soft)', borderColor: 'var(--primary)' }}>
                   <ReactMarkdown>{selected.summary}</ReactMarkdown>
@@ -237,20 +318,18 @@ export default function ManifestosPage() {
                       <div className="prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed prose-li:marker:text-primary">
                         <ReactMarkdown>{answer.answer}</ReactMarkdown>
                       </div>
-                      {answer.sources?.length > 0 && (
-                        <div className="mt-3 pt-3 border-t" style={{ borderColor: 'var(--primary-100)' }}>
-                          <p className="text-xs font-medium mb-1" style={{ color: 'var(--text-muted)' }}>Relevant manifesto sections:</p>
-                          {answer.sources.slice(0, 2).map((s, i) => (
-                            <p key={i} className="text-xs italic" style={{ color: 'var(--text-faint)' }}>"{s.text}..."</p>
-                          ))}
-                        </div>
-                      )}
+                      <CitationList sources={answer.sources} title="Relevant manifesto sections" />
                     </div>
                   )}
                 </>
+              ) : selected.status === 'failed' ? (
+                <div className="rounded-lg p-4 text-sm border" style={{ backgroundColor: 'rgba(239,68,68,0.06)', color: '#ef4444', borderColor: 'rgba(239,68,68,0.25)' }}>
+                  Indexing failed for this manifesto. {isAdmin ? 'Click Reindex above to retry processing.' : 'An admin needs to reindex this manifesto.'}
+                </div>
               ) : (
-                <div className="rounded-lg p-4 text-sm border" style={{ backgroundColor: 'rgba(234,179,8,0.05)', color: '#ca8a04', borderColor: 'rgba(234,179,8,0.2)' }}>
-                  ⚠️ This manifesto is still being processed. Status: <strong>{selected.status}</strong>. Try again in a moment.
+                <div className="rounded-lg p-4 text-sm border flex items-center gap-2" style={{ backgroundColor: 'rgba(234,179,8,0.05)', color: '#ca8a04', borderColor: 'rgba(234,179,8,0.2)' }}>
+                  <LoadingSpinner size="sm" />
+                  <span>This manifesto is being processed (auto-refreshing every 5s). Status: <strong>{selected.status}</strong>.</span>
                 </div>
               )}
             </div>

@@ -2,6 +2,7 @@ const aiService = require("../services/aiService");
 const ragService = require("../services/ragService");
 const Manifesto = require("../models/Manifesto");
 const PromiseModel = require("../models/Promise");
+const { updatePartyStats } = require("./promiseController");
 
 // POST /api/ai/chat
 const chat = async (req, res) => {
@@ -61,10 +62,11 @@ const askManifesto = async (req, res) => {
   res.json({
     answer,
     sources: relevantChunks.map((c) => ({
-  text: (c.text || "").slice(0, 200),
-  category: c.category || "Other",
-  score: c.score || 0,
-}))
+      text: (c.text || "").slice(0, 450),
+      category: c.category || "Other",
+      chunkIndex: typeof c.chunkIndex === "number" ? c.chunkIndex : null,
+      score: typeof c.score === "number" ? Number(c.score.toFixed(4)) : 0,
+    }))
   });
 };
 
@@ -167,8 +169,13 @@ const analyzePromise = async (req, res) => {
     });
   }
 
-  const evidenceTexts = promise.evidence.map(
-    (e) => `${e.title}: ${e.description}`
+  // Only analyze approved (or legacy unmoderated) evidence
+  const approvedEvidence = (promise.evidence || []).filter(
+    (e) => !e.moderationStatus || e.moderationStatus === "approved"
+  );
+
+  const evidenceTexts = approvedEvidence.map(
+    (e) => `${e.title}${e.source ? ` (${e.source})` : ""}: ${e.description || ""}${e.url ? ` [${e.url}]` : ""}`
   );
 
   const analysis = await aiService.analyzePromiseFulfillment(
@@ -176,13 +183,40 @@ const analyzePromise = async (req, res) => {
     evidenceTexts
   );
 
-  promise.status = analysis.status;
-  promise.verificationScore = analysis.score;
+  const VALID_STATUSES = ["Fulfilled", "Partially Fulfilled", "Broken", "Pending"];
+  const previousStatus = promise.status;
+  const nextStatus = VALID_STATUSES.includes(analysis.status)
+    ? analysis.status
+    : previousStatus;
+
+  promise.status = nextStatus;
+  promise.verificationScore = Math.max(0, Math.min(100, Number(analysis.score) || 0));
   promise.aiAnalysis = analysis.analysis;
 
-  await promise.save();
+  if (nextStatus !== previousStatus) {
+    promise.statusHistory.push({
+      from: previousStatus,
+      to: nextStatus,
+      source: "ai",
+      reason: `AI verification based on ${approvedEvidence.length} approved evidence item(s) (score: ${promise.verificationScore}%)`,
+      changedBy: req.user._id,
+      at: new Date(),
+    });
+  }
 
-  res.json(analysis);
+  await promise.save();
+  if (nextStatus !== previousStatus) {
+    await updatePartyStats(promise.party);
+  }
+
+  res.json({
+    status: nextStatus,
+    suggestedStatus: analysis.status,
+    analysis: analysis.analysis,
+    score: promise.verificationScore,
+    evidenceCount: approvedEvidence.length,
+    statusHistory: promise.statusHistory,
+  });
 };
 
 // POST /api/ai/compare-manifestos

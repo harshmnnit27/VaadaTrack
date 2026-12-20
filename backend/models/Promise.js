@@ -26,12 +26,26 @@ const promiseSchema = new mongoose.Schema({
   
 
   evidence: [{
-    title: { type: String },
+    title: { type: String, required: true },
     url: { type: String },
     description: { type: String },
     date: { type: Date },
     source: { type: String },
-    type: { type: String, enum: ['news', 'government_order', 'report', 'other'], default: 'news' }
+    type: { type: String, enum: ['news', 'government_order', 'report', 'other'], default: 'news' },
+    moderationStatus: { type: String, enum: ['pending', 'approved', 'rejected'], default: 'approved' },
+    submittedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    reviewedAt: { type: Date },
+    createdAt: { type: Date, default: Date.now }
+  }],
+
+  statusHistory: [{
+    from: { type: String },
+    to: { type: String, required: true },
+    source: { type: String, enum: ['admin', 'ai', 'community'], required: true },
+    reason: { type: String },
+    changedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+    at: { type: Date, default: Date.now }
   }],
 
   aiAnalysis: { type: String }, 

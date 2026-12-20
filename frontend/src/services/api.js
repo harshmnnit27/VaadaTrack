@@ -21,6 +21,12 @@ export const promiseAPI = {
   update: (id, data) => api.put(`/promises/${id}`, data),
   delete: (id) => api.delete(`/promises/${id}`),
   vote: (id, type) => api.post(`/promises/${id}/vote`, { type }),
+  addEvidence: (id, data) => api.post(`/promises/${id}/evidence`, data),
+  getPendingEvidence: () => api.get('/promises/evidence/pending'),
+  reviewEvidence: (promiseId, evidenceId, moderationStatus) =>
+    api.patch(`/promises/${promiseId}/evidence/${evidenceId}`, { moderationStatus }),
+  deleteEvidence: (promiseId, evidenceId) =>
+    api.delete(`/promises/${promiseId}/evidence/${evidenceId}`),
 };
 
 // Manifesto APIs
@@ -29,6 +35,8 @@ export const manifestoAPI = {
   getById: (id) => api.get(`/manifestos/${id}`),
   uploadPDF: (formData) => api.post('/manifestos/upload', formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
   addText: (data) => api.post('/manifestos/text', data),
+  reindex: (id) => api.post(`/manifestos/${id}/reindex`),
+  delete: (id) => api.delete(`/manifestos/${id}`),
 };
 
 // AI APIs

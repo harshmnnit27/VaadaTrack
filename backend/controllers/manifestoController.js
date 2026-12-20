@@ -138,4 +138,33 @@ async function processManifesto(manifestoId, rawText) {
   }
 }
 
-module.exports = { getManifestos, getManifestoById, uploadManifestoPDF, addManifestoText };
+// POST /api/manifestos/:id/reindex  (admin only)
+const reindexManifesto = async (req, res) => {
+  const manifesto = await Manifesto.findById(req.params.id);
+  if (!manifesto) return res.status(404).json({ message: 'Manifesto not found' });
+  if (!manifesto.rawText || !manifesto.rawText.trim()) {
+    return res.status(400).json({ message: 'Manifesto has no raw text to reindex' });
+  }
+
+  manifesto.status = 'processing';
+  await manifesto.save();
+
+  processManifesto(manifesto._id, manifesto.rawText).catch(console.error);
+  res.json({ _id: manifesto._id, message: 'Reindexing started', status: 'processing' });
+};
+
+// DELETE /api/manifestos/:id  (admin only)
+const deleteManifesto = async (req, res) => {
+  const manifesto = await Manifesto.findByIdAndDelete(req.params.id);
+  if (!manifesto) return res.status(404).json({ message: 'Manifesto not found' });
+  res.json({ message: 'Manifesto deleted' });
+};
+
+module.exports = {
+  getManifestos,
+  getManifestoById,
+  uploadManifestoPDF,
+  addManifestoText,
+  reindexManifesto,
+  deleteManifesto,
+};
