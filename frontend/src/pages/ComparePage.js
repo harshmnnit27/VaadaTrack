@@ -1,20 +1,43 @@
 import React, { useState, useEffect } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { partyAPI, manifestoAPI, aiAPI } from '../services/api';
 import { LoadingSpinner, ProgressBar } from '../components/common';
 import ReactMarkdown from 'react-markdown';
 
 export default function ComparePage() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [parties, setParties] = useState([]);
   const [manifestos, setManifestos] = useState([]);
-  const [sel1, setSel1] = useState('');
-  const [sel2, setSel2] = useState('');
-  const [manifesto1, setManifesto1] = useState('');
-  const [manifesto2, setManifesto2] = useState('');
-  const [topic, setTopic] = useState('');
+  const [sel1, setSel1] = useState(() => searchParams.get('p1') || '');
+  const [sel2, setSel2] = useState(() => searchParams.get('p2') || '');
+  const [manifesto1, setManifesto1] = useState(() => searchParams.get('m1') || '');
+  const [manifesto2, setManifesto2] = useState(() => searchParams.get('m2') || '');
+  const [topic, setTopic] = useState(() => searchParams.get('topic') || '');
   const [comparison, setComparison] = useState('');
   const [loading, setLoading] = useState(false);
+  const [copied, setCopied] = useState(false);
   const [partyData1, setPartyData1] = useState(null);
   const [partyData2, setPartyData2] = useState(null);
+
+  useEffect(() => {
+    const next = {};
+    if (sel1) next.p1 = sel1;
+    if (sel2) next.p2 = sel2;
+    if (manifesto1) next.m1 = manifesto1;
+    if (manifesto2) next.m2 = manifesto2;
+    if (topic.trim()) next.topic = topic.trim();
+    setSearchParams(next, { replace: true });
+  }, [sel1, sel2, manifesto1, manifesto2, topic, setSearchParams]);
+
+  const handleCopyShareLink = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch {
+      alert('Copy this link: ' + window.location.href);
+    }
+  };
 
   useEffect(() => {
     Promise.all([partyAPI.getAll(), manifestoAPI.getAll()])
@@ -83,9 +106,16 @@ export default function ComparePage() {
 
   return (
     <div className="max-w-5xl mx-auto px-4 py-8">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold mb-1" style={{ color: 'var(--text)' }}>Compare Parties</h1>
-        <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Side-by-side comparison of parties and their manifestos</p>
+      <div className="flex items-start justify-between gap-4 flex-wrap mb-6">
+        <div>
+          <h1 className="text-2xl font-bold mb-1" style={{ color: 'var(--text)' }}>Compare Parties</h1>
+          <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Side-by-side comparison of parties and their manifestos</p>
+        </div>
+        {(sel1 || sel2 || topic) && (
+          <button onClick={handleCopyShareLink} className="btn-secondary text-xs py-1.5 px-3">
+            {copied ? 'Link Copied!' : 'Copy Share Link'}
+          </button>
+        )}
       </div>
 
       {/* Party selector */}

@@ -1,16 +1,18 @@
-FROM node:18-slim
+FROM node:22-slim
 
 WORKDIR /app
 
 # Install runtime dependencies for ONNX (OpenMP support)
 RUN apt-get update && apt-get install -y libgomp1 && rm -rf /var/lib/apt/lists/*
 
-# Copy package.json and install dependencies
+# Copy package files and install production dependencies
 COPY package*.json ./
-RUN npm install
+RUN npm ci --omit=dev
 
 # Copy the rest of the application code
-COPY . .
+COPY --chown=node:node . .
+
+USER node
 
 # Set default port
 ENV PORT=8000

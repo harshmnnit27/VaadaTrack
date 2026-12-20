@@ -8,6 +8,15 @@ const path = require('path');
 let worker = null;
 let messageIdCounter = 0;
 const pendingRequests = new Map();
+const WORKER_TIMEOUT_MS = 60_000;
+
+const rejectAllPending = (reason) => {
+  for (const [, entry] of pendingRequests.entries()) {
+    clearTimeout(entry.timer);
+    entry.reject(new Error(reason));
+  }
+  pendingRequests.clear();
+};
 
 const getWorker = () => {
   if (!worker) {
@@ -15,7 +24,8 @@ const getWorker = () => {
     worker.on('message', (response) => {
       const { id, success, data, error } = response;
       if (pendingRequests.has(id)) {
-        const { resolve, reject } = pendingRequests.get(id);
+        const { resolve, reject, timer } = pendingRequests.get(id);
+        clearTimeout(timer);
         pendingRequests.delete(id);
         if (success) {
           resolve(data);
@@ -26,15 +36,36 @@ const getWorker = () => {
     });
     worker.on('error', (error) => {
       console.error('Worker error:', error);
+      rejectAllPending(`Embedding worker error: ${error.message}`);
+      worker = null;
     });
     worker.on('exit', (code) => {
       if (code !== 0) {
         console.error(`Worker stopped with exit code ${code}`);
+        rejectAllPending(`Embedding worker exited unexpectedly (code ${code})`);
       }
       worker = null; // Recreate if it dies
     });
   }
   return worker;
+};
+
+const callWorker = (type, payload) => {
+  const w = getWorker();
+  const id = ++messageIdCounter;
+
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      if (pendingRequests.has(id)) {
+        pendingRequests.delete(id);
+        reject(new Error(`Embedding worker timed out after ${WORKER_TIMEOUT_MS}ms`));
+      }
+    }, WORKER_TIMEOUT_MS);
+    if (timer.unref) timer.unref();
+
+    pendingRequests.set(id, { resolve, reject, timer });
+    w.postMessage({ id, type, payload });
+  });
 };
 
 // Word-based chunking
@@ -83,13 +114,7 @@ const detectCategory = (text) => {
 // Generate neural embeddings for an array of chunks using the Worker Thread
 const embedChunks = async (chunks) => {
   if (!chunks.length) return [];
-  const w = getWorker();
-  const id = ++messageIdCounter;
-  
-  return new Promise((resolve, reject) => {
-    pendingRequests.set(id, { resolve, reject });
-    w.postMessage({ id, type: 'EMBED_CHUNKS', payload: chunks });
-  });
+  return callWorker('EMBED_CHUNKS', chunks);
 };
 
 // Calculate cosine similarity between two dense vectors
@@ -106,14 +131,8 @@ const cosineSimilarity = (a, b) => {
 // Retrieve relevant chunks by sending the query to the worker
 const retrieveRelevantChunks = async (query, chunks, topK = 5) => {
   if (!chunks || chunks.length === 0) return [];
-  
-  const w = getWorker();
-  const id = ++messageIdCounter;
-  
-  const qVec = await new Promise((resolve, reject) => {
-    pendingRequests.set(id, { resolve, reject });
-    w.postMessage({ id, type: 'EMBED_QUERY', payload: query });
-  });
+
+  const qVec = await callWorker('EMBED_QUERY', query);
 
   return chunks
     .map(c => {

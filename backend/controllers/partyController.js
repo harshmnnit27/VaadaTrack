@@ -9,41 +9,58 @@ const getParties = async (req, res) => {
   res.json(parties);
 };
 
+const pickPartyFields = (body = {}) => {
+  const allowed = ['name', 'abbreviation', 'founded', 'ideology', 'logo', 'color', 'description', 'website', 'state'];
+  const out = {};
+  for (const key of allowed) {
+    if (body[key] !== undefined) out[key] = body[key];
+  }
+  return out;
+};
+
 // GET /api/parties/:id
 const getPartyById = async (req, res) => {
   const party = await Party.findById(req.params.id);
   if (!party) return res.status(404).json({ message: 'Party not found' });
 
-  // Get promise stats
-  const promises = await Promise.find({ party: party._id });
+  const [statusCounts, categoryCounts] = await Promise.all([
+    Promise.aggregate([
+      { $match: { party: party._id } },
+      { $group: { _id: '$status', count: { $sum: 1 } } },
+    ]),
+    Promise.aggregate([
+      { $match: { party: party._id } },
+      { $group: { _id: '$category', count: { $sum: 1 } } },
+    ]),
+  ]);
+
+  const byStatus = Object.fromEntries(statusCounts.map(s => [s._id, s.count]));
+  const total = statusCounts.reduce((acc, s) => acc + s.count, 0);
   const stats = {
-    total: promises.length,
-    fulfilled: promises.filter(p => p.status === 'Fulfilled').length,
-    partial: promises.filter(p => p.status === 'Partially Fulfilled').length,
-    broken: promises.filter(p => p.status === 'Broken').length,
-    inProgress: promises.filter(p => p.status === 'In Progress').length,
-    pending: promises.filter(p => p.status === 'Pending').length,
+    total,
+    fulfilled: byStatus['Fulfilled'] || 0,
+    partial: byStatus['Partially Fulfilled'] || 0,
+    broken: byStatus['Broken'] || 0,
+    pending: byStatus['Pending'] || 0,
   };
 
-  // Category breakdown
-  const categoryMap = {};
-  promises.forEach(p => {
-    if (!categoryMap[p.category]) categoryMap[p.category] = 0;
-    categoryMap[p.category]++;
-  });
-
-  res.json({ ...party.toJSON(), stats, categoryBreakdown: categoryMap });
+  const categoryBreakdown = Object.fromEntries(categoryCounts.map(c => [c._id, c.count]));
+  res.json({ ...party.toJSON(), stats, categoryBreakdown });
 };
 
 // POST /api/parties  (admin only)
 const createParty = async (req, res) => {
-  const party = await Party.create(req.body);
+  const party = await Party.create(pickPartyFields(req.body));
   res.status(201).json(party);
 };
 
 // PUT /api/parties/:id  (admin only)
 const updateParty = async (req, res) => {
-  const party = await Party.findByIdAndUpdate(req.params.id, req.body, { new: true });
+  const party = await Party.findByIdAndUpdate(
+    req.params.id,
+    pickPartyFields(req.body),
+    { new: true, runValidators: true }
+  );
   if (!party) return res.status(404).json({ message: 'Party not found' });
   res.json(party);
 };

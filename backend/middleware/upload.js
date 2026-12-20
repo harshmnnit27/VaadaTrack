@@ -12,4 +12,11 @@ const upload = multer({
   }
 });
 
+// Verify actual PDF magic bytes ("%PDF-") instead of trusting Content-Type alone
+const isValidPdfBuffer = (buffer) => {
+  if (!buffer || buffer.length < 5) return false;
+  return buffer.subarray(0, 5).toString('ascii') === '%PDF-';
+};
+
 module.exports = upload;
+module.exports.isValidPdfBuffer = isValidPdfBuffer;

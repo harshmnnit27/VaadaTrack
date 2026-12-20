@@ -2,6 +2,23 @@ import axios from 'axios';
 
 const api = axios.create({ baseURL: process.env.REACT_APP_API_URL || '/api' });
 
+let onUnauthorized = null;
+export const setUnauthorizedHandler = (handler) => {
+  onUnauthorized = handler;
+};
+
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const status = error.response?.status;
+    const url = error.config?.url || '';
+    if (status === 401 && !url.includes('/auth/login') && !url.includes('/auth/register')) {
+      if (typeof onUnauthorized === 'function') onUnauthorized();
+    }
+    return Promise.reject(error);
+  }
+);
+
 // Party APIs
 export const partyAPI = {
   getAll: (params) => api.get('/parties', { params }),

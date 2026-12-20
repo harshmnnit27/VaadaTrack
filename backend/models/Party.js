@@ -13,6 +13,7 @@ const partySchema = new mongoose.Schema({
   totalPromises: { type: Number, default: 0 },
   fulfilledPromises: { type: Number, default: 0 },
   partialPromises: { type: Number, default: 0 },
+  brokenPromises: { type: Number, default: 0 },
   pendingPromises: { type: Number, default: 0 },
 }, { timestamps: true });
 

@@ -2,6 +2,7 @@ const Manifesto = require('../models/Manifesto');
 const aiService = require('../services/aiService');
 const ragService = require('../services/ragService');
 const pdfParse = require('pdf-parse');
+const { isValidPdfBuffer } = require('../middleware/upload');
 
 // GET /api/manifestos
 
@@ -34,13 +35,7 @@ const getManifestos = async (req, res) => {
     .populate('party', 'name abbreviation color')
     .select('-chunks -rawText')
     .sort({ year: -1 });
-    
-  console.log('=== GET MANIFESTOS ===');
-  console.log('Filter:', filter);
-  console.log('Found manifestos:', manifestos.length);
-  console.log('First manifesto party:', manifestos[0]?.party);
-  console.log('First manifesto raw party ID:', manifestos[0]?.party?._id || manifestos[0]?.toObject().party);
-  
+
   res.json(manifestos);
 };
 
@@ -60,6 +55,9 @@ const uploadManifestoPDF = async (req, res) => {
   const { partyId, election, year, electionType } = req.body;
 
   if (!req.file) return res.status(400).json({ message: 'PDF file required' });
+  if (!isValidPdfBuffer(req.file.buffer)) {
+    return res.status(400).json({ message: 'Uploaded file is not a valid PDF document' });
+  }
   if (!partyId || !election || !year)
     return res.status(400).json({ message: 'partyId, election, year required' });
 

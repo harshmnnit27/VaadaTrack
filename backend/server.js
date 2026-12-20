@@ -2,43 +2,109 @@ const express = require('express');
 const cors = require('cors');
 const dotenv = require('dotenv');
 const dns = require('dns');
-
-// Fix for MongoDB querySrv ECONNREFUSED in certain network environments
-dns.setServers(['8.8.8.8', '8.8.4.4']);
+const mongoose = require('mongoose');
 
 const connectDB = require('./config/db');
+const { securityHeaders, createRateLimiter } = require('./middleware/security');
 
 dotenv.config();
+
+// Optional DNS override for environments where MongoDB SRV lookup fails
+if (process.env.FORCE_PUBLIC_DNS === 'true') {
+  dns.setServers(['8.8.8.8', '8.8.4.4']);
+}
+
 connectDB();
 
+const allowedOrigins = [
+  'http://localhost:3000',
+  process.env.FRONTEND_URL,
+].filter(Boolean);
+
 const corsOptions = {
-  origin: [
-    'http://localhost:3000',
-    process.env.FRONTEND_URL,
-    // Add Vercel preview domains if needed, or simply let the FRONTEND_URL handle the production domain.
-  ].filter(Boolean),
+  origin: (origin, callback) => {
+    if (!origin || allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+    return callback(new Error('Not allowed by CORS'));
+  },
   credentials: true,
 };
-const app = express();
 
+const app = express();
+app.set('trust proxy', 1);
+
+app.use(securityHeaders);
 app.use(cors(corsOptions));
-app.use(express.json({ limit: '50mb' }));
-app.use(express.urlencoded({ extended: true, limit: '50mb' }));
+app.use(express.json({ limit: '1mb' }));
+app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+
+// Rate limiters
+const apiLimiter = createRateLimiter({ windowMs: 15 * 60 * 1000, max: 300 });
+const authLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  max: 30,
+  message: 'Too many authentication attempts. Please try again shortly.',
+});
+const aiLimiter = createRateLimiter({
+  windowMs: 60 * 1000,
+  max: 20,
+  message: 'AI request limit reached. Please wait a minute before trying again.',
+});
+
+app.use('/api', apiLimiter);
+
+// Health check
+app.get('/api/health', (req, res) => {
+  const dbState = mongoose.connection.readyState === 1 ? 'connected' : 'disconnected';
+  res.status(dbState === 'connected' ? 200 : 503).json({
+    status: dbState === 'connected' ? 'ok' : 'degraded',
+    db: dbState,
+    uptime: Math.round(process.uptime()),
+  });
+});
 
 // Routes
-app.use('/api/auth', require('./routes/authRoutes'));
+app.use('/api/auth', authLimiter, require('./routes/authRoutes'));
 app.use('/api/parties', require('./routes/partyRoutes'));
 app.use('/api/promises', require('./routes/promiseRoutes'));
 app.use('/api/manifestos', require('./routes/manifestoRoutes'));
-app.use('/api/ai', require('./routes/aiRoutes'));
+app.use('/api/ai', aiLimiter, require('./routes/aiRoutes'));
 
 app.get('/', (req, res) => res.json({ message: 'VaadaTrack API Running' }));
 
-// Error handler
-app.use((err, req, res, next) => {
-  const status = err.status || 500;
-  res.status(status).json({ message: err.message || 'Server Error' });
+// 404 handler for unknown API routes
+app.use('/api/*', (req, res) => {
+  res.status(404).json({ message: 'API route not found' });
 });
 
-const PORT = process.env.PORT || 5000;
+// Error handler
+app.use((err, req, res, next) => {
+  let status = err.status || 500;
+  let message = err.message || 'Server Error';
+
+  if (err.name === 'CastError') {
+    status = 400;
+    message = `Invalid ${err.path}: ${err.value}`;
+  } else if (err.name === 'ValidationError') {
+    status = 400;
+    message = Object.values(err.errors).map(e => e.message).join(', ');
+  } else if (err.code === 11000) {
+    status = 409;
+    message = 'Duplicate value already exists';
+  } else if (err.message === 'Not allowed by CORS') {
+    status = 403;
+  }
+
+  if (status >= 500) {
+    console.error('[ServerError]', err);
+    if (process.env.NODE_ENV === 'production') {
+      message = 'Internal server error';
+    }
+  }
+
+  res.status(status).json({ message });
+});
+
+const PORT = process.env.PORT || 8000;
 app.listen(PORT, () => console.log(`Server running on port ${PORT}`));

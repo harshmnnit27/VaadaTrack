@@ -1,23 +1,78 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { promiseAPI, partyAPI } from '../services/api';
 import PromiseCard from '../components/promise/PromiseCard';
 import { LoadingSpinner, EmptyState } from '../components/common';
 
-const CATEGORIES = ['Agriculture', 'Economy', 'Defence', 'Education', 'Health', 'Infrastructure', 'Employment', 'Environment', 'Social Welfare', 'Taxation', 'Governance', 'Technology'];
-const STATUSES   = ['Fulfilled', 'Partially Fulfilled', 'Broken', 'In Progress', 'Pending'];
+const CATEGORIES = [
+  'Agriculture', 'Economy', 'Defence', 'Education', 'Health',
+  'Infrastructure', 'Employment', 'Environment', 'Social Welfare',
+  'Taxation', 'Foreign Policy', 'Governance', 'Technology', 'Other',
+];
+const STATUSES = ['Fulfilled', 'Partially Fulfilled', 'Broken', 'Pending'];
+const YEARS = ['2024', '2023', '2022', '2021', '2020', '2019', '2014'];
+const SORT_OPTIONS = [
+  { value: 'newest', label: 'Newest First' },
+  { value: 'oldest', label: 'Oldest First' },
+  { value: 'most_voted', label: 'Most Voted' },
+  { value: 'highest_score', label: 'Highest AI Score' },
+];
+
+const escapeCsv = (val) => {
+  const str = String(val ?? '').replace(/\r?\n/g, ' ');
+  return /[",]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+};
 
 export default function PromisesPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [promises, setPromises] = useState([]);
-  const [parties,  setParties]  = useState([]);
-  const [loading,  setLoading]  = useState(true);
-  const [total,    setTotal]    = useState(0);
-  const [page,     setPage]     = useState(1);
-  const [filters,  setFilters]  = useState({ party: '', category: '', status: '', search: '' });
+  const [parties, setParties] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [total, setTotal] = useState(0);
+  const [exporting, setExporting] = useState(false);
+
+  const [page, setPage] = useState(() => Math.max(1, parseInt(searchParams.get('page'), 10) || 1));
+  const [searchInput, setSearchInput] = useState(() => searchParams.get('search') || '');
+  const [filters, setFilters] = useState(() => ({
+    party: searchParams.get('party') || '',
+    category: searchParams.get('category') || '',
+    status: searchParams.get('status') || '',
+    year: searchParams.get('year') || '',
+    sort: searchParams.get('sort') || 'newest',
+    search: searchParams.get('search') || '',
+  }));
+
+  // Debounce search input without resetting page on initial mount
+  useEffect(() => {
+    if (searchInput === filters.search) return;
+    const t = setTimeout(() => {
+      setFilters(f => ({ ...f, search: searchInput }));
+      setPage(1);
+    }, 350);
+    return () => clearTimeout(t);
+  }, [searchInput, filters.search]);
+
+  // Keep URL query params in sync
+  useEffect(() => {
+    const next = {};
+    if (filters.party) next.party = filters.party;
+    if (filters.category) next.category = filters.category;
+    if (filters.status) next.status = filters.status;
+    if (filters.year) next.year = filters.year;
+    if (filters.search) next.search = filters.search;
+    if (filters.sort && filters.sort !== 'newest') next.sort = filters.sort;
+    if (page > 1) next.page = String(page);
+    setSearchParams(next, { replace: true });
+  }, [filters, page, setSearchParams]);
 
   const fetchPromises = useCallback(async () => {
     setLoading(true);
     try {
-      const params = { page, limit: 18, ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v)) };
+      const params = {
+        page,
+        limit: 18,
+        ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v)),
+      };
       const { data } = await promiseAPI.getAll(params);
       setPromises(data.promises || []);
       setTotal(data.total || 0);
@@ -29,29 +84,97 @@ export default function PromisesPage() {
   useEffect(() => { partyAPI.getAll().then(r => setParties(r.data)).catch(() => {}); }, []);
 
   const setFilter = (key, value) => { setFilters(f => ({ ...f, [key]: value })); setPage(1); };
+  const resetFilters = () => {
+    setSearchInput('');
+    setFilters({ party: '', category: '', status: '', year: '', sort: 'newest', search: '' });
+    setPage(1);
+  };
+
+  const hasActiveFilters = Boolean(
+    filters.party || filters.category || filters.status || filters.year || filters.search || filters.sort !== 'newest'
+  );
+
+  const handleExportCsv = async () => {
+    setExporting(true);
+    try {
+      const params = {
+        page: 1,
+        limit: 100,
+        ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v)),
+      };
+      const { data } = await promiseAPI.getAll(params);
+      const rows = data.promises || [];
+      const headers = ['Title', 'Party', 'Election', 'Year', 'Category', 'Status', 'AI Score', 'Upvotes', 'Downvotes', 'Description'];
+      const csvLines = [
+        headers.join(','),
+        ...rows.map(p => [
+          p.title,
+          p.party?.abbreviation || p.party?.name || '',
+          p.election,
+          p.year,
+          p.category,
+          p.status,
+          p.verificationScore ?? 0,
+          p.upvotes ?? 0,
+          p.downvotes ?? 0,
+          p.description,
+        ].map(escapeCsv).join(',')),
+      ];
+      const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'vaadatrack-promises.csv';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      alert('Export failed: ' + (e.response?.data?.message || e.message));
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const totalPages = Math.ceil(total / 18);
 
   return (
     <div className="max-w-7xl mx-auto px-5 sm:px-6 py-9" style={{ minHeight: '80vh' }}>
-      <div className="page-header">
-        <h1>Election Promises</h1>
-        <p>{total > 0 ? `${total} promises tracked` : 'Loading…'}</p>
+      <div className="flex items-start justify-between gap-4 flex-wrap mb-7">
+        <div className="page-header mb-0">
+          <h1>Election Promises</h1>
+          <p>{total > 0 ? `${total} promises tracked` : loading ? 'Loading…' : 'No matching promises'}</p>
+        </div>
+        <div className="flex items-center gap-2">
+          {hasActiveFilters && (
+            <button onClick={resetFilters} className="btn-secondary text-xs py-1.5 px-3">
+              Reset Filters
+            </button>
+          )}
+          <button
+            onClick={handleExportCsv}
+            disabled={exporting || total === 0}
+            className="btn-secondary text-xs py-1.5 px-3 disabled:opacity-50"
+          >
+            {exporting ? 'Exporting…' : 'Export CSV'}
+          </button>
+        </div>
       </div>
 
       {/* Filters */}
       <div className="card p-4 mb-7">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          <div className="relative">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
+          <div className="relative lg:col-span-2">
             <svg className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4"
               style={{ color: 'var(--text-faint)' }}
               fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
             </svg>
-            <input type="text" placeholder="Search promises…" value={filters.search}
-              onChange={e => setFilter('search', e.target.value)}
+            <input type="text" placeholder="Search promises…" value={searchInput}
+              onChange={e => setSearchInput(e.target.value)}
               className="input pl-9" />
           </div>
-          <select value={filters.party}    onChange={e => setFilter('party',    e.target.value)} className="select">
+          <select value={filters.party} onChange={e => setFilter('party', e.target.value)} className="select">
             <option value="">All Parties</option>
             {parties.map(p => <option key={p._id} value={p._id}>{p.abbreviation} — {p.name}</option>)}
           </select>
@@ -59,10 +182,19 @@ export default function PromisesPage() {
             <option value="">All Categories</option>
             {CATEGORIES.map(c => <option key={c}>{c}</option>)}
           </select>
-          <select value={filters.status}   onChange={e => setFilter('status',   e.target.value)} className="select">
+          <select value={filters.status} onChange={e => setFilter('status', e.target.value)} className="select">
             <option value="">All Statuses</option>
             {STATUSES.map(s => <option key={s}>{s}</option>)}
           </select>
+          <div className="grid grid-cols-2 gap-2">
+            <select value={filters.year} onChange={e => setFilter('year', e.target.value)} className="select">
+              <option value="">Year</option>
+              {YEARS.map(y => <option key={y} value={y}>{y}</option>)}
+            </select>
+            <select value={filters.sort} onChange={e => setFilter('sort', e.target.value)} className="select">
+              {SORT_OPTIONS.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+            </select>
+          </div>
         </div>
       </div>
 

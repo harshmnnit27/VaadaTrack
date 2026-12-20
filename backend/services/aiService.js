@@ -36,13 +36,14 @@ const extractCategories = async (text) => {
 
   const completion = await groq.chat.completions.create({
     model: "openai/gpt-oss-120b",
+    response_format: { type: "json_object" },
     messages: [
       {
         role: "user",
         content: `
 Extract the main policy categories covered in this manifesto.
 
-Return ONLY a JSON array from:
+Return ONLY a JSON object with a single key "categories" containing an array drawn from:
 ["Agriculture","Economy","Defence","Education","Health","Infrastructure","Employment","Environment","Social Welfare","Taxation","Foreign Policy","Governance","Technology"]
 
 Manifesto:
@@ -54,13 +55,14 @@ ${truncated}
 
   try {
     const response = completion.choices[0].message.content;
-
     const clean = response
       .replace(/```json/g, "")
       .replace(/```/g, "")
       .trim();
 
-    return JSON.parse(clean);
+    const parsed = JSON.parse(clean);
+    const list = Array.isArray(parsed) ? parsed : parsed.categories;
+    return Array.isArray(list) && list.length > 0 ? list : ["Other"];
   } catch {
     return ["Other"];
   }
@@ -246,11 +248,15 @@ ${context}
   return completion.choices[0].message.content;
 };
 
-// General chat
+// General chat (preserves structured multi-turn roles and caps history)
 const chatWithAI = async (messages) => {
-  const prompt = messages
-    .map((m) => `${m.role}: ${m.content}`)
-    .join("\n");
+  const structuredMessages = messages
+    .filter((m) => m && typeof m.content === "string" && (m.role === "user" || m.role === "assistant"))
+    .slice(-12)
+    .map((m) => ({
+      role: m.role,
+      content: m.content.slice(0, 4000),
+    }));
 
   const completion = await groq.chat.completions.create({
     model: "openai/gpt-oss-120b",
@@ -269,10 +275,7 @@ You specialize in:
 Be neutral and factual.
 `,
       },
-      {
-        role: "user",
-        content: prompt,
-      },
+      ...structuredMessages,
     ],
   });
 

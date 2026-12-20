@@ -58,4 +58,8 @@ const promiseSchema = new mongoose.Schema({
 
 }, { timestamps: true });
 
+promiseSchema.index({ party: 1, category: 1, status: 1 });
+promiseSchema.index({ year: -1, createdAt: -1 });
+promiseSchema.index({ title: 'text', description: 'text' });
+
 module.exports = mongoose.model('Promise', promiseSchema);

@@ -28,4 +28,7 @@ const manifestoSchema = new mongoose.Schema({
   uploadedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
 }, { timestamps: true });
 
+manifestoSchema.index({ party: 1, year: -1 });
+manifestoSchema.index({ status: 1 });
+
 module.exports = mongoose.model('Manifesto', manifestoSchema);

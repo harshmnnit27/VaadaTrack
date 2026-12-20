@@ -55,10 +55,11 @@ cd VaadaTrack
 Create a `.env` file in the `backend/` directory:
 ```env
 PORT=8000
-MONGO_URI=your_mongodb_connection_string
+MONGODB_URI=your_mongodb_connection_string
 JWT_SECRET=your_super_secret_jwt_key
+JWT_EXPIRES_IN=7d
 GROQ_API_KEY=your_groq_api_key
-FRONTEND_URL=vaada-track-ten.vercel.app
+FRONTEND_URL=https://vaada-track-ten.vercel.app
 ```
 
 ### 3. Run with Docker (Recommended)
@@ -66,7 +67,7 @@ You can spin up the entire stack using Docker Compose:
 ```bash
 docker-compose up --build
 ```
-The app will be available at `vaada-track-ten.vercel.app`.
+The app will be available at `http://localhost:3000`.
 
 ### 4. Run Manually without Docker
 **Start the Backend:**
@@ -82,7 +83,7 @@ cd frontend
 npm install
 npm start
 ```
-The app will be available at `http://vaada-track-ten.vercel.app`.
+The app will be available at `http://localhost:3000`.
 
 ## 🧠 How the AI (RAG) Works
 1. **Ingestion:** Admins upload a PDF manifesto. The backend parses the PDF into raw text and generates an AI summary and category list asynchronously.

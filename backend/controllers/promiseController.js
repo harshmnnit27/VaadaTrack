@@ -1,29 +1,54 @@
 const PromiseModel = require('../models/Promise');
 const Party = require('../models/Party');
 
+const pickPromiseFields = (body = {}) => {
+  const allowed = ['party', 'manifesto', 'election', 'year', 'title', 'description', 'category', 'status', 'tags'];
+  const out = {};
+  for (const key of allowed) {
+    if (body[key] !== undefined) out[key] = body[key];
+  }
+  return out;
+};
+
+const SORT_MAP = {
+  newest: { createdAt: -1 },
+  oldest: { createdAt: 1 },
+  most_voted: { upvotes: -1, createdAt: -1 },
+  highest_score: { verificationScore: -1, createdAt: -1 },
+};
+
 // GET /api/promises
 const getPromises = async (req, res) => {
-  const { party, category, status, election, year, search, page = 1, limit = 20 } = req.query;
+  const { party, category, status, election, year, search, sort = 'newest' } = req.query;
+  const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+  const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
 
   const filter = {};
   if (party) filter.party = party;
   if (category) filter.category = category;
   if (status) filter.status = status;
   if (election) filter.election = election;
-  if (year) filter.year = parseInt(year);
+  if (year) {
+    const parsedYear = parseInt(year, 10);
+    if (!Number.isNaN(parsedYear)) filter.year = parsedYear;
+  }
   if (search) filter.$or = [
     { title: { $regex: search, $options: 'i' } },
     { description: { $regex: search, $options: 'i' } }
   ];
 
-  const total = await PromiseModel.countDocuments(filter);
-  const promises = await PromiseModel.find(filter)
-    .populate('party', 'name abbreviation color logo')
-    .sort({ createdAt: -1 })
-    .skip((page - 1) * limit)
-    .limit(parseInt(limit));
+  const sortBy = SORT_MAP[sort] || SORT_MAP.newest;
 
-  res.json({ promises, total, page: parseInt(page), pages: Math.ceil(total / limit) });
+  const [total, promises] = await Promise.all([
+    PromiseModel.countDocuments(filter),
+    PromiseModel.find(filter)
+      .populate('party', 'name abbreviation color logo')
+      .sort(sortBy)
+      .skip((page - 1) * limit)
+      .limit(limit),
+  ]);
+
+  res.json({ promises, total, page, pages: Math.ceil(total / limit) });
 };
 
 const EVIDENCE_TYPES = ['news', 'government_order', 'report', 'other'];
@@ -67,24 +92,32 @@ const getPromiseById = async (req, res) => {
   res.json(obj);
 };
 
-// POST /api/promises  (admin/analyst)
+// POST /api/promises  (admin only)
 const createPromise = async (req, res) => {
-  const promise = await PromiseModel.create(req.body);
-  // Update party stats
+  const fields = pickPromiseFields(req.body);
+  const promise = await PromiseModel.create({
+    ...fields,
+    statusHistory: [{
+      from: null,
+      to: fields.status || 'Pending',
+      source: 'admin',
+      reason: 'Promise created',
+      changedBy: req.user._id,
+      at: new Date(),
+    }],
+  });
   await updatePartyStats(promise.party);
   res.status(201).json(promise);
 };
 
-// PUT /api/promises/:id  (admin/analyst)
+// PUT /api/promises/:id  (admin only)
 const updatePromise = async (req, res) => {
   const existing = await PromiseModel.findById(req.params.id);
   if (!existing) return res.status(404).json({ message: 'Promise not found' });
 
   const previousStatus = existing.status;
-  const reason = req.body.reason;
-  const updates = { ...req.body };
-  delete updates.reason;
-  delete updates.statusHistory;
+  const reason = typeof req.body.reason === 'string' ? req.body.reason.trim() : '';
+  const updates = pickPromiseFields(req.body);
 
   Object.assign(existing, updates);
 
@@ -221,31 +254,34 @@ const votePromise = async (req, res) => {
     return res.status(400).json({ message: "Vote type must be 'up' or 'down'" });
   }
 
-  const promise = await PromiseModel.findById(req.params.id);
-  if (!promise) return res.status(404).json({ message: 'Promise not found' });
+  // Atomic guard prevents race-condition double voting
+  const incField = type === 'up' ? { upvotes: 1 } : { downvotes: 1 };
+  const promise = await PromiseModel.findOneAndUpdate(
+    { _id: req.params.id, voters: { $ne: req.user._id } },
+    { $inc: incField, $addToSet: { voters: req.user._id } },
+    { new: true }
+  );
 
-  const userId = req.user._id.toString();
-  if (promise.voters.map(v => v.toString()).includes(userId))
+  if (!promise) {
+    const exists = await PromiseModel.exists({ _id: req.params.id });
+    if (!exists) return res.status(404).json({ message: 'Promise not found' });
     return res.status(400).json({ message: 'Already voted' });
+  }
 
-  const previousStatus = promise.status;
-  if (type === 'up') promise.upvotes++;
-  else promise.downvotes++;
-  promise.voters.push(req.user._id);
-
-  // Auto-calculate status based on community votes
+  // Only let community consensus adjust status when not yet AI-verified
   const totalVotes = promise.upvotes + promise.downvotes;
-  if (totalVotes > 0) {
+  let statusChanged = false;
+  if (totalVotes > 0 && (!promise.verificationScore || promise.verificationScore === 0)) {
+    const previousStatus = promise.status;
     const fulfilledRatio = promise.upvotes / totalVotes;
     let newStatus = 'Pending';
-    
+
     if (fulfilledRatio > 0.66) {
       newStatus = 'Fulfilled';
     } else if (fulfilledRatio > 0.50) {
       newStatus = 'Partially Fulfilled';
     }
 
-    // Time-based penalty: if still pending after 5 years, it is broken
     if (newStatus === 'Pending') {
       const currentYear = new Date().getFullYear();
       if (currentYear - promise.year >= 5) {
@@ -253,8 +289,8 @@ const votePromise = async (req, res) => {
       }
     }
 
-    promise.status = newStatus;
     if (newStatus !== previousStatus) {
+      promise.status = newStatus;
       promise.statusHistory.push({
         from: previousStatus,
         to: newStatus,
@@ -263,11 +299,14 @@ const votePromise = async (req, res) => {
         changedBy: req.user._id,
         at: new Date(),
       });
+      await promise.save();
+      statusChanged = true;
     }
   }
 
-  await promise.save();
-  await updatePartyStats(promise.party);
+  if (statusChanged) {
+    await updatePartyStats(promise.party);
+  }
 
   res.json({
     upvotes: promise.upvotes,
@@ -295,14 +334,22 @@ const getOverviewStats = async (req, res) => {
   res.json({ total, byStatus, byCategory, byParty });
 };
 
-// Helper: recalculate party promise stats
+// Helper: recalculate party promise stats via aggregation
 async function updatePartyStats(partyId) {
-  const promises = await PromiseModel.find({ party: partyId });
+  const counts = await PromiseModel.aggregate([
+    { $match: { party: partyId } },
+    { $group: { _id: '$status', count: { $sum: 1 } } },
+  ]);
+
+  const map = Object.fromEntries(counts.map(c => [c._id, c.count]));
+  const totalPromises = counts.reduce((sum, c) => sum + c.count, 0);
+
   await Party.findByIdAndUpdate(partyId, {
-    totalPromises: promises.length,
-    fulfilledPromises: promises.filter(p => p.status === 'Fulfilled').length,
-    partialPromises: promises.filter(p => p.status === 'Partially Fulfilled').length,
-    pendingPromises: promises.filter(p => p.status === 'Pending').length,
+    totalPromises,
+    fulfilledPromises: map['Fulfilled'] || 0,
+    partialPromises: map['Partially Fulfilled'] || 0,
+    brokenPromises: map['Broken'] || 0,
+    pendingPromises: map['Pending'] || 0,
   });
 }
 
