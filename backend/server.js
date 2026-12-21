@@ -16,26 +16,65 @@ if (process.env.FORCE_PUBLIC_DNS === 'true') {
 
 connectDB();
 
-const allowedOrigins = [
-  'http://localhost:3000',
-  process.env.FRONTEND_URL,
-].filter(Boolean);
+const normalizeOrigin = (raw) => {
+  if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim().replace(/\/+$/, '');
+  if (!trimmed) return null;
+  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  return `https://${trimmed}`;
+};
 
-const corsOptions = {
-  origin: (origin, callback) => {
-    if (!origin || allowedOrigins.includes(origin)) {
-      return callback(null, true);
-    }
-    return callback(new Error('Not allowed by CORS'));
-  },
-  credentials: true,
+const envOrigins = [
+  process.env.FRONTEND_URL,
+  ...(process.env.ALLOWED_ORIGINS ? process.env.ALLOWED_ORIGINS.split(',') : []),
+]
+  .map(normalizeOrigin)
+  .filter(Boolean);
+
+const PORT = process.env.PORT || 8000;
+const isDev = process.env.NODE_ENV !== 'production';
+
+const allowedOrigins = new Set([
+  'http://localhost:3000',
+  'http://127.0.0.1:3000',
+  `http://localhost:${PORT}`,
+  `http://127.0.0.1:${PORT}`,
+  ...envOrigins,
+]);
+
+const isAllowedOrigin = (origin, req) => {
+  if (!origin) return true;
+  const cleanOrigin = origin.replace(/\/+$/, '');
+  if (allowedOrigins.has(cleanOrigin)) return true;
+
+  // Allow same-origin requests (e.g. proxied via CRA dev server or Nginx)
+  const host = req.get('x-forwarded-host') || req.get('host');
+  const proto = req.get('x-forwarded-proto') || req.protocol;
+  if (host && (cleanOrigin === `${proto}://${host}` || cleanOrigin === `http://${host}` || cleanOrigin === `https://${host}`)) {
+    return true;
+  }
+
+  // Allow any localhost/127.0.0.1 port in development
+  if (isDev && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(cleanOrigin)) {
+    return true;
+  }
+
+  return false;
+};
+
+const corsOptionsDelegate = (req, callback) => {
+  const origin = req.headers.origin;
+  callback(null, {
+    origin: isAllowedOrigin(origin, req),
+    credentials: true,
+  });
 };
 
 const app = express();
 app.set('trust proxy', 1);
 
 app.use(securityHeaders);
-app.use(cors(corsOptions));
+app.use(cors(corsOptionsDelegate));
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
@@ -92,8 +131,6 @@ app.use((err, req, res, next) => {
   } else if (err.code === 11000) {
     status = 409;
     message = 'Duplicate value already exists';
-  } else if (err.message === 'Not allowed by CORS') {
-    status = 403;
   }
 
   if (status >= 500) {
@@ -106,5 +143,4 @@ app.use((err, req, res, next) => {
   res.status(status).json({ message });
 });
 
-const PORT = process.env.PORT || 8000;
 app.listen(PORT, () => console.log(`Server running on port ${PORT}`));
