@@ -87,7 +87,7 @@ export default function ManifestosPage() {
     try {
       const { data } = await aiAPI.askManifesto(selected._id, query);
       setAnswer(data);
-    } catch (e) { setAnswer({ answer: 'Error: ' + e.message }); }
+    } catch (e) { setAnswer({ answer: 'Error: ' + (e.response?.data?.message || e.message) }); }
     finally { setAsking(false); }
   };
 
@@ -101,7 +101,7 @@ export default function ManifestosPage() {
       // Refresh
       const { data } = await manifestoAPI.getAll();
       setManifestos(data);
-    } catch (e) { alert('Upload failed: ' + e.response?.data?.message || e.message); }
+    } catch (e) { alert('Upload failed: ' + (e.response?.data?.message || e.message)); }
     finally { setUploading(false); }
   };
 

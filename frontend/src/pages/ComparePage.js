@@ -65,7 +65,7 @@ export default function ComparePage() {
     try {
       const { data } = await aiAPI.compareManifestos(manifesto1, manifesto2, topic);
       setComparison(data.comparison);
-    } catch (e) { setComparison('Error: ' + e.message); }
+    } catch (e) { setComparison('Error: ' + (e.response?.data?.message || e.message)); }
     finally { setLoading(false); }
   };
 

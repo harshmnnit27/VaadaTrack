@@ -5,7 +5,7 @@ const mongoose = require('mongoose');
 const Manifesto = require('./models/Manifesto');
 const ragService = require('./services/ragService');
 
-mongoose.connect(process.env.MONGO_URI || 'mongodb://localhost:27017/vaadatrack').then(async () => {
+mongoose.connect(process.env.MONGODB_URI || 'mongodb://localhost:27017/vaadatrack').then(async () => {
   // Find a manifesto with chunks
   const manifesto = await Manifesto.findOne({ "chunks.0": { $exists: true } }).populate('party', 'name');
   if (!manifesto) {

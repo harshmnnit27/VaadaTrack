@@ -146,11 +146,11 @@ export default function HomePage() {
   ) || {};
 
   const statItems = [
-    { label: 'Total Promises', value: stats?.total ?? '—',               color: 'var(--text)'       },
-    { label: 'Fulfilled',      value: statusCounts['Fulfilled'] ?? '—',   color: '#10b981'           },
-    { label: 'Broken',         value: statusCounts['Broken'] ?? '—',      color: '#ef4444'           },
-    { label: 'In Progress',    value: statusCounts['In Progress'] ?? '—', color: '#3b82f6'           },
-    { label: 'Pending',        value: statusCounts['Pending'] ?? '—',     color: 'var(--text-muted)' },
+    { label: 'Total Promises',      value: stats?.total ?? '—',                         color: 'var(--text)'       },
+    { label: 'Fulfilled',           value: statusCounts['Fulfilled'] ?? '—',             color: '#10b981'           },
+    { label: 'Partially Fulfilled', value: statusCounts['Partially Fulfilled'] ?? '—',   color: '#f59e0b'           },
+    { label: 'Broken',              value: statusCounts['Broken'] ?? '—',                color: '#ef4444'           },
+    { label: 'Pending',             value: statusCounts['Pending'] ?? '—',               color: 'var(--text-muted)' },
   ];
 
   // ── Feature cards — adapt based on role ──────────────────────────────────

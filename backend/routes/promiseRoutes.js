@@ -1,4 +1,5 @@
 const express = require('express');
+const asyncHandler = require('express-async-handler');
 const router = express.Router();
 const {
   getPromises,
@@ -15,16 +16,16 @@ const {
 } = require('../controllers/promiseController');
 const { protect, optionalProtect, adminOnly } = require('../middleware/auth');
 
-router.get('/', getPromises);
-router.get('/stats/overview', getOverviewStats);
-router.get('/evidence/pending', protect, adminOnly, getPendingEvidence);
-router.get('/:id', optionalProtect, getPromiseById);
-router.post('/', protect, adminOnly, createPromise);
-router.put('/:id', protect, adminOnly, updatePromise);
-router.delete('/:id', protect, adminOnly, deletePromise);
-router.post('/:id/vote', protect, votePromise);
-router.post('/:id/evidence', protect, addEvidence);
-router.patch('/:id/evidence/:evidenceId', protect, adminOnly, reviewEvidence);
-router.delete('/:id/evidence/:evidenceId', protect, adminOnly, deleteEvidence);
+router.get('/', asyncHandler(getPromises));
+router.get('/stats/overview', asyncHandler(getOverviewStats));
+router.get('/evidence/pending', protect, adminOnly, asyncHandler(getPendingEvidence));
+router.get('/:id', optionalProtect, asyncHandler(getPromiseById));
+router.post('/', protect, adminOnly, asyncHandler(createPromise));
+router.put('/:id', protect, adminOnly, asyncHandler(updatePromise));
+router.delete('/:id', protect, adminOnly, asyncHandler(deletePromise));
+router.post('/:id/vote', protect, asyncHandler(votePromise));
+router.post('/:id/evidence', protect, asyncHandler(addEvidence));
+router.patch('/:id/evidence/:evidenceId', protect, adminOnly, asyncHandler(reviewEvidence));
+router.delete('/:id/evidence/:evidenceId', protect, adminOnly, asyncHandler(deleteEvidence));
 
 module.exports = router;

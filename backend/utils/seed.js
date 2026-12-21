@@ -19,7 +19,7 @@ const parties = [
 
 const samplePromises = [
   { partyIndex: 0, election: 'Lok Sabha 2019', year: 2019, title: 'Double farmers income by 2022', description: 'The party promised to double the income of farmers by 2022 through various agricultural reforms and MSP increases.', category: 'Agriculture', status: 'Partially Fulfilled' },
-  { partyIndex: 0, election: 'Lok Sabha 2019', year: 2019, title: 'Build 2 crore houses under PMAY', description: 'Complete 2 crore houses under Pradhan Mantri Awas Yojana for rural poor by 2022.', category: 'Infrastructure', status: 'In Progress' },
+  { partyIndex: 0, election: 'Lok Sabha 2019', year: 2019, title: 'Build 2 crore houses under PMAY', description: 'Complete 2 crore houses under Pradhan Mantri Awas Yojana for rural poor by 2022.', category: 'Infrastructure', status: 'Partially Fulfilled' },
   { partyIndex: 0, election: 'Lok Sabha 2019', year: 2019, title: 'Ayushman Bharat for 50 crore citizens', description: 'Provide health insurance coverage of Rs 5 lakh per family per year to 10 crore poor families.', category: 'Health', status: 'Fulfilled' },
   { partyIndex: 0, election: 'Lok Sabha 2014', year: 2014, title: 'Create 1 crore jobs per year', description: 'Generate 1 crore employment opportunities every year through industrial growth and MSME support.', category: 'Employment', status: 'Broken' },
   { partyIndex: 0, election: 'Lok Sabha 2014', year: 2014, title: 'Bring back black money within 100 days', description: 'Bring back all black money stashed in foreign accounts within 100 days of coming to power.', category: 'Economy', status: 'Broken' },

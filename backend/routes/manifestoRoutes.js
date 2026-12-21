@@ -1,4 +1,5 @@
 const express = require('express');
+const asyncHandler = require('express-async-handler');
 const router = express.Router();
 const {
   getManifestos,
@@ -11,11 +12,11 @@ const {
 const { protect, adminOnly } = require('../middleware/auth');
 const upload = require('../middleware/upload');
 
-router.get('/', getManifestos);
-router.get('/:id', getManifestoById);
-router.post('/upload', protect, adminOnly, upload.single('pdf'), uploadManifestoPDF);
-router.post('/text', protect, adminOnly, addManifestoText);
-router.post('/:id/reindex', protect, adminOnly, reindexManifesto);
-router.delete('/:id', protect, adminOnly, deleteManifesto);
+router.get('/', asyncHandler(getManifestos));
+router.get('/:id', asyncHandler(getManifestoById));
+router.post('/upload', protect, adminOnly, upload.single('pdf'), asyncHandler(uploadManifestoPDF));
+router.post('/text', protect, adminOnly, asyncHandler(addManifestoText));
+router.post('/:id/reindex', protect, adminOnly, asyncHandler(reindexManifesto));
+router.delete('/:id', protect, adminOnly, asyncHandler(deleteManifesto));
 
 module.exports = router;
