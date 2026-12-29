@@ -14,11 +14,13 @@
 
 ## Email verification for registration
 
-Configure the five SMTP variables shown in [backend/.env.example](backend/.env.example) in your private `backend/.env`, then restart the backend. Use the provider's SMTP host, username, SMTP password or app password, and an approved sender address in `SMTP_FROM`. Use port 587 for STARTTLS or 465 for implicit TLS. Keep credentials out of frontend variables and source control.
+For Render Free, set `BREVO_API_KEY` and a verified `SMTP_FROM` on the backend service, then redeploy. Both registration and password recovery use the [Brevo transactional API](https://developers.brevo.com/reference/send-transac-email) over HTTPS when the key is present. Keep these settings private.
+
+For SMTP delivery, leave the API key empty. Configure the five SMTP variables shown in [backend/.env.example](backend/.env.example) in your private `backend/.env`, then restart the backend. Use the provider's SMTP host, username, SMTP password or app password, and an approved sender address in `SMTP_FROM`. Use port 587 for STARTTLS or 465 for implicit TLS. Keep credentials out of frontend variables and source control.
 
 Open `/register` and request a code using an inbox you control. Enter the latest six-digit code, your name and a password of at least 12 characters (maximum 72 UTF-8 bytes). The server creates the account and issues a session only after verifying the code. Existing accounts retain their sign-in method.
 
-Codes expire after 10 minutes or five guesses. A new request replaces the old code. Each email address can request one code per minute and five per hour. When SMTP is unavailable, registration remains blocked. Check sender approval, credentials and TLS connectivity before retrying.
+Codes expire after 10 minutes or five guesses. A new request replaces the old code. Each email address can request one code per minute and five per hour. When email delivery is unavailable, registration remains blocked. Check sender approval, credentials and TLS connectivity before retrying.
 
 ## My dashboard
 

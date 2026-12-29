@@ -38,7 +38,8 @@ async function prepare({ messages, ids = [], language = 'Auto', simple = false }
     }
     for (const id of ids) {
       const doc = await Manifesto.findById(id).populate('party', 'name');
-      if (doc?.status !== 'indexed' || !doc.chunks.length) invalid('Select a manifesto with indexed text.');
+      const passages = doc?.chunks?.filter(chunk => chunk.text?.trim());
+      if (doc?.status !== 'indexed' || !passages?.length) invalid('This manifesto has no searchable text. Select another document.');
       const target = { hin: 'Hindi', tam: 'Tamil', tel: 'Telugu' }[doc.ocrLanguage];
       let keywords = '';
       if (target) {
@@ -48,7 +49,7 @@ async function prepare({ messages, ids = [], language = 'Auto', simple = false }
         ]);
         keywords = translation.choices[0].message.content || '';
       }
-      const chunks = await rag.retrieveRelevantChunks(query, doc.chunks, ids.length === 2 ? 3 : 5, keywords);
+      const chunks = await rag.retrieveRelevantChunks(query, passages, ids.length === 2 ? 3 : 5, keywords);
       for (const c of chunks) {
         sources.push({
           number: sources.length + 1, manifestoId: id, party: doc.party?.name || 'Unknown party',

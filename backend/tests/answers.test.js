@@ -88,3 +88,32 @@ test('simple explanations preserve the selected language and pledge constraints'
   const regular = await prepare({ messages });
   assert.doesNotMatch(regular.messages[0].content, /Explain only the supplied promise/);
 });
+
+test('empty legacy manifesto is unavailable while readable BSP records stay searchable', async t => {
+  const {getManifestos, getManifestoById} = require('../controllers/manifestoController');
+  const rows = ids.map(_id => new Manifesto({_id, status:'indexed', summary:'stale'}));
+  t.mock.method(Manifesto, 'find', filter => {
+    if (filter._id) {
+      assert.ok(filter['chunks.text'].$not.test('Read'));
+      assert.ok(!filter['chunks.text'].$not.test('  \n'));
+      return {select:()=>({lean:async()=>[{_id:ids[0],rawText:'\n'.repeat(40)}]})};
+    }
+    return {populate:()=>({select:()=>({sort:async()=>rows})})};
+  });
+  t.mock.method(Manifesto, 'findById', ()=>({populate:()=>({select:async()=>rows[0]})}));
+  let data;
+  const res = {json: value=>{data=value;}};
+  await getManifestos({query:{}}, res);
+  assert.deepEqual(data.map(m=>m.status), ['failed','indexed']);
+  assert.equal(data[0].needsSource,true);
+  assert.equal(data[0].summary,'');
+  await getManifestoById({params:{id:ids[0]}},res);
+  assert.equal(data.status,'failed');
+});
+
+test('direct requests reject blank passages before retrieval', async t => {
+  t.mock.method(Manifesto, 'findById', () => ({
+    populate: async () => ({status:'indexed',chunks:[{text:'  \n'}]}),
+  }));
+  await assert.rejects(prepare({messages,ids:[ids[0]]}), /no searchable text/);
+});

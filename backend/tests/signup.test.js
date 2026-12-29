@@ -89,3 +89,31 @@ test('an old token cannot authenticate to protected or optional routes after res
   await optionalProtect(req, res, () => {});
   assert.equal(req.user, null);
 });
+
+test('HTTPS mail verifies the sender and delivers signup and reset messages separately', async t => {
+  const send = mailer({ SMTP_FROM: 'sender@example.org', BREVO_API_KEY: 'fixture' });
+  const calls = [];
+  t.mock.method(global, 'fetch', async (url, options) => {
+    calls.push([url, options]);
+    return { ok: true, json: async () => options.method === 'GET'
+      ? {senders: [{email:'sender@example.org', active:true}]} : {messageId:'accepted'} };
+  });
+  await send.verify();
+  await send('reader@example.org', '123456');
+  await send('reader@example.org', '234567', true);
+  assert.equal(calls.length, 3);
+  assert.equal(calls[1][0], 'https://api.brevo.com/v3/smtp/email');
+  const body = JSON.parse(calls[1][1].body);
+  assert.deepEqual(body.to, [{email:'reader@example.org'}]);
+  assert.match(body.textContent, /sign-up code is 123456/);
+  assert.match(JSON.parse(calls[2][1].body).textContent, /password reset code is 234567/);
+});
+
+test('HTTPS mail rejects failed or unconfirmed deliveries', async t => {
+  const send = mailer({SMTP_FROM:'sender@example.org', BREVO_API_KEY:'fixture'});
+  t.mock.method(global, 'fetch', async () => ({ok:true, json:async()=>({})}));
+  await assert.rejects(send.verify(), /not active/);
+  await assert.rejects(send('reader@example.org','123456'), /unconfirmed/);
+  global.fetch.mock.mockImplementation(async () => ({ok:false}));
+  await assert.rejects(send('reader@example.org','123456'), /rejected/);
+});

@@ -10,6 +10,23 @@ const pdfSource = require('../services/pdfSource');
 const { pipeline } = require('node:stream/promises');
 const { isValidPdfBuffer } = require('../middleware/upload');
 
+// Older imports can say "indexed" even when the source was entirely blank.
+// Check source availability only for broken indexes, without loading embeddings.
+async function checkIndexes(rows) {
+  const ids = rows.filter(row => row.status === 'indexed').map(row => row._id);
+  if (!ids.length) return rows;
+  const broken = await Manifesto.find({
+    _id: { $in: ids }, status: 'indexed', 'chunks.text': { $not: /\S/ },
+  }).select('_id rawText pdfId').lean();
+  const missing = new Map(broken.map(row => [String(row._id), !row.pdfId && !row.rawText?.trim()]));
+  return rows.map(row => {
+    const needsSource = missing.get(String(row._id));
+    if (needsSource === undefined) return row;
+    return { ...row.toObject(), status: 'failed', summary: '', needsSource,
+      processingNote: needsSource ? 'No readable source text or PDF is available.' : 'No searchable passages. Reindexing is required.' };
+  });
+}
+
 // GET /api/manifestos
 
 const getManifestos = async (req, res) => {
@@ -24,7 +41,7 @@ const getManifestos = async (req, res) => {
     .select('-chunks -rawText -uploadedBy')
     .sort({ year: -1 });
 
-  res.json(manifestos);
+  res.json(await checkIndexes(manifestos));
 };
 
 
@@ -35,7 +52,7 @@ const getManifestoById = async (req, res) => {
     .populate('party', 'name abbreviation color')
     .select('-chunks -uploadedBy'); // exclude embedding chunks
   if (!manifesto) return res.status(404).json({ message: 'Manifesto not found' });
-  res.json(manifesto);
+  res.json((await checkIndexes([manifesto]))[0]);
 };
 
 const getCatalogue = async (req, res) => {
@@ -140,6 +157,7 @@ async function processManifesto(manifestoId, enrich = true) {
     if (!rawText?.trim()) throw new Error('No readable content');
     const chunks = doc.pdfId ? ragService.chunkPages(rawText) : ragService.chunkText(rawText);
     const embeddedChunks = await ragService.embedChunks(chunks);
+    if (!embeddedChunks.some(chunk => chunk.text?.trim())) throw new Error('No searchable passages');
     // Retrieval stays available when optional AI enrichment fails.
     let summary = '';
     let categories = [...new Set(chunks.map(chunk => chunk.category))];

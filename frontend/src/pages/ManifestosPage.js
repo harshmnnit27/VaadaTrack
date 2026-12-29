@@ -26,7 +26,8 @@ export default function ManifestosPage() {
   const [parties, setParties] = useState([]);
   const [loading, setLoading] = useState(true);
   const [region, setRegion] = useState(() => new URLSearchParams(window.location.search).get('region') || '');
-  const visible = region ? manifestos.filter(m => regionFor(m.election) === region) : manifestos;
+  const visible = manifestos.filter(m => (isAdmin || !m.needsSource) &&
+    (!region || regionFor(m.election) === region));
   const indexedRegions = new Set(manifestos.filter(m => m.status === 'indexed' && m.sourceUrl)
     .map(m => regionFor(m.election)).filter(code => regions.some(([id]) => code === id)));
   const [selected, setSelected] = useState(null);
@@ -340,7 +341,7 @@ export default function ManifestosPage() {
                   <div className="flex items-center gap-2">
                     <button
                       onClick={() => handleReindex(selected._id)}
-                      disabled={actionBusy || selected.status === 'processing'}
+                      disabled={actionBusy || selected.needsSource || selected.status === 'processing'}
                       className="text-xs btn-secondary disabled:opacity-50"
                     >
                       Reindex
@@ -419,7 +420,8 @@ export default function ManifestosPage() {
                 </>
               ) : selected.status === 'failed' ? (
                 <div className="rounded-lg p-4 text-sm border" style={{ backgroundColor: 'rgba(239,68,68,0.06)', color: '#ef4444', borderColor: 'rgba(239,68,68,0.25)' }}>
-                  Indexing failed for this manifesto. {isAdmin ? 'Click Reindex above to retry processing.' : 'An admin needs to reindex this manifesto.'}
+                  {selected.needsSource ? 'Upload a readable PDF or paste the original text as a new manifesto.' :
+                    isAdmin ? 'Click Reindex above to retry processing.' : 'An admin needs to reindex this manifesto.'}
                 </div>
               ) : (
                 <div className="rounded-lg p-4 text-sm border flex items-center gap-2" style={{ backgroundColor: 'rgba(234,179,8,0.05)', color: '#ca8a04', borderColor: 'rgba(234,179,8,0.2)' }}>

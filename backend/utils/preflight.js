@@ -17,7 +17,7 @@ function checkConfig(env) {
   }
   if (!/^https:\/\//i.test(env.FRONTEND_URL || '')) issues.push('Set FRONTEND_URL to the public HTTPS origin.');
   if (/^(offline-test-only|ci-placeholder|your[_-])/i.test(env.GROQ_API_KEY || '')) issues.push('Replace the test GROQ_API_KEY.');
-  if (!mailer(env)) issues.push('Configure SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASS and SMTP_FROM for verification and password resets.');
+  if (!mailer(env)) issues.push('Set SMTP_FROM and either BREVO_API_KEY or SMTP_HOST, SMTP_PORT, SMTP_USER and SMTP_PASS.');
   if (env.MONGODB_URI) {
     try {
       const client = new MongoClient(env.MONGODB_URI);
@@ -59,9 +59,9 @@ async function main() {
   } finally { await db.close(); }
   try {
     await mailer(env).verify();
-    console.log('SMTP connection and authentication passed. No email was sent.');
+    console.log('Mail provider check passed. No email was sent.');
   } catch {
-    console.error('SMTP verification failed. Check credentials and network access.');
+    console.error('Mail provider verification failed. Check credentials and network access.');
     process.exitCode = 1;
   }
 }
