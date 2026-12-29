@@ -1,0 +1,23 @@
+services:
+  db:
+    image: ${TEST_MONGO_IMAGE:-mongo:8}
+    tmpfs:
+      - /data/db
+      - /data/configdb
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+  backend:
+    environment:
+      MONGODB_URI: mongodb://db:27017/smoke
+      JWT_SECRET: ${TEST_JWT_SECRET:?Use a disposable test secret}
+      GROQ_API_KEY: offline-test-only
+      FRONTEND_URL: http://127.0.0.1:${WEB_PORT}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+  frontend:
+    restart: "no"

@@ -9,10 +9,10 @@ RUN npm ci
 
 # Copy source code and build the app
 COPY . .
-RUN npm run build
+RUN GENERATE_SOURCEMAP=false INLINE_RUNTIME_CHUNK=false npm run build
 
 # Stage 2: Serve the app with Nginx
-FROM nginx:alpine
+FROM nginxinc/nginx-unprivileged:stable-alpine
 
 # Copy the Nginx configuration
 COPY nginx.conf /etc/nginx/conf.d/default.conf
@@ -20,6 +20,6 @@ COPY nginx.conf /etc/nginx/conf.d/default.conf
 # Copy the build output to replace the default nginx contents
 COPY --from=build /app/build /usr/share/nginx/html
 
-EXPOSE 80
+EXPOSE 8080
 
 CMD ["nginx", "-g", "daemon off;"]

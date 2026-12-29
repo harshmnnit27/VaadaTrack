@@ -1,66 +1,22 @@
-import React, { useState } from 'react';
-import { CategoryBadge } from './index';
+import React from 'react';
 
-export default function CitationList({ sources = [], title = 'Sources' }) {
-  const [expanded, setExpanded] = useState(false);
-
-  if (!sources || sources.length === 0) return null;
-
-  const visibleSources = expanded ? sources : sources.slice(0, 2);
-
-  return (
-    <div className="mt-3 pt-3 border-t" style={{ borderColor: 'var(--border)' }}>
-      <div className="flex items-center justify-between gap-2 mb-2">
-        <span className="text-xs font-medium" style={{ color: 'var(--text-muted)' }}>
-          {title} ({sources.length})
-        </span>
-        {sources.length > 2 && (
-          <button
-            type="button"
-            onClick={() => setExpanded(prev => !prev)}
-            className="text-xs hover:underline"
-            style={{ color: 'var(--primary)' }}
-          >
-            {expanded ? 'Show less' : `Show all ${sources.length}`}
-          </button>
+export default function CitationList({ sources = [], title = 'Manifesto excerpts' }) {
+  if (!sources?.length) return null;
+  return <div className="mt-4 text-sm not-prose">
+    <h4 className="mb-2">{title}</h4>
+    {sources.map((s, i) => (
+      <details key={i} className="border-t py-2">
+        <summary className="cursor-pointer font-medium">
+          [{s.number || i + 1}] {s.party} · {s.election} · {s.page ? 'Page ' + s.page : 'Text excerpt'}{s.ocr && ' · OCR'}
+        </summary>
+        <blockquote className="my-2 pl-3 border-l-2 whitespace-pre-wrap">{s.text}</blockquote>
+        {s.ocr && <p className="my-2">Machine-read text. Check names and numbers against the scanned page.</p>}
+        {s.sourceUrl && <a href={s.sourceUrl + (s.page ? '#page=' + s.page : '')} target="_blank" rel="noopener noreferrer" className="block underline mb-2">Digital Sansad PDF ↗</a>}
+        {s.page && s.manifestoId && (
+          <a className="underline" href={(process.env.REACT_APP_API_URL || '/api') + '/manifestos/' + s.manifestoId + '/pdf#page=' + s.page}
+            target="_blank" rel="noopener noreferrer">Open original PDF · page {s.page} ↗</a>
         )}
-      </div>
-
-      <div className="space-y-2">
-        {visibleSources.map((s, i) => {
-          const pct = typeof s.score === 'number' ? Math.round(s.score * 100) : null;
-          return (
-            <details
-              key={`${s.chunkIndex ?? i}-${i}`}
-              className="rounded-lg border px-3 py-2 text-xs"
-              style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-muted)' }}
-            >
-              <summary className="cursor-pointer flex items-center justify-between gap-2 list-none">
-                <div className="flex items-center gap-2 min-w-0">
-                  <CategoryBadge category={s.category || 'Other'} />
-                  {typeof s.chunkIndex === 'number' && (
-                    <span style={{ color: 'var(--text-faint)' }}>Chunk #{s.chunkIndex + 1}</span>
-                  )}
-                </div>
-                {pct !== null && (
-                  <span
-                    className="px-1.5 py-0.5 rounded font-medium flex-shrink-0"
-                    style={{
-                      backgroundColor: pct >= 55 ? 'rgba(16,185,129,0.12)' : 'rgba(245,158,11,0.12)',
-                      color: pct >= 55 ? '#10b981' : '#f59e0b',
-                    }}
-                  >
-                    {pct}% match
-                  </span>
-                )}
-              </summary>
-              <p className="mt-2 leading-relaxed italic" style={{ color: 'var(--text-soft)' }}>
-                &ldquo;{s.text}{(s.text || '').length >= 450 ? '...' : ''}&rdquo;
-              </p>
-            </details>
-          );
-        })}
-      </div>
-    </div>
-  );
+      </details>
+    ))}
+  </div>;
 }

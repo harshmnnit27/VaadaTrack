@@ -10,7 +10,7 @@ export default function PartyCard({ party }) {
     <Link to={`/parties/${party._id}`} className="card-hover block p-5 group">
       <div className="flex items-start gap-3.5 mb-5">
         <div
-          className="w-11 h-11 rounded-xl flex items-center justify-center text-white font-bold text-xs flex-shrink-0 shadow-sm"
+          className="min-w-[48px] px-2 h-11 rounded-xl flex items-center justify-center text-white font-bold text-xs flex-shrink-0 shadow-sm"
           style={{ backgroundColor: party.color || 'var(--primary)' }}
         >
           {party.abbreviation}
@@ -18,7 +18,8 @@ export default function PartyCard({ party }) {
         <div className="flex-1 min-w-0">
           <h3 className="font-semibold text-sm leading-snug" style={{ color: 'var(--text)' }}>{party.name}</h3>
           <p className="text-xs mt-0.5" style={{ color: 'var(--text-faint)' }}>
-            {party.state} · Est. {party.founded}
+            <span style={{ color: 'var(--text-muted)' }}>{party.states?.length ? party.states.join(' · ') : party.state}
+              {party.founded && ' · Est. ' + party.founded}</span>
           </p>
           {party.ideology && (
             <p className="text-xs mt-1.5 line-clamp-2 leading-relaxed" style={{ color: 'var(--text-muted)' }}>
@@ -28,6 +29,7 @@ export default function PartyCard({ party }) {
         </div>
       </div>
 
+      {!party.totalPromises ? <p className="text-sm" style={{ color: 'var(--text-muted)' }}>No promises tracked yet</p> :
       <div className="space-y-3">
         <ProgressBar value={rate} color={barColor} label="Fulfillment Rate" />
 
@@ -51,7 +53,7 @@ export default function PartyCard({ party }) {
             {party.totalPromises || 0} total
           </span>
         </div>
-      </div>
+      </div>}
     </Link>
   );
 }

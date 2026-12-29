@@ -1,17 +1,18 @@
 const { parentPort } = require('worker_threads');
 
-let pipelineInstance = null;
-
-const getPipeline = async () => {
-  if (!pipelineInstance) {
-    const { pipeline } = await import('@xenova/transformers');
-    pipelineInstance = await pipeline('feature-extraction', 'Xenova/all-MiniLM-L6-v2');
+let loading;
+async function getPipeline() {
+  if (!loading) {
+    loading = import('@xenova/transformers').then(({ pipeline, env }) => {
+      if (process.env.MODEL_CACHE) env.cacheDir = process.env.MODEL_CACHE;
+      return pipeline('feature-extraction', 'Xenova/all-MiniLM-L6-v2');
+    }).catch(error => {
+      loading = null;
+      throw error;
+    });
   }
-  return pipelineInstance;
-};
-
-// Start loading the pipeline immediately to save time
-getPipeline().catch(err => console.error("Worker failed to load pipeline:", err));
+  return loading;
+}
 
 parentPort.on('message', async (message) => {
   const { id, type, payload } = message;

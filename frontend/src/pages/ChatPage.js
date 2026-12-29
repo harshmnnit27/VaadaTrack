@@ -1,181 +1,182 @@
-import React, { useState, useRef, useEffect } from 'react';
-import { aiAPI, manifestoAPI, partyAPI } from '../services/api';
-import { LoadingSpinner } from '../components/common';
-import CitationList from '../components/common/CitationList';
+import { useReading } from '../context/reading';
+import Speech, { locale } from '../components/common/Speech';
+import { languages } from '../context/reading';
+import React, { useEffect, useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
+import { manifestoAPI } from '../services/api';
+import { streamAnswer } from '../services/chatStream';
+import { useAuth } from '../context/AuthContext';
+import CitationList from '../components/common/CitationList';
+
+const modes = ['General chat', 'Ask a manifesto'];
+const starters = ['What is a manifesto?', 'What education reforms are proposed?', 'What are the job creation targets?'];
+const followUps = ['Which deadlines are mentioned?', 'What numbers support that?', 'What remains unclear?'];
+
+function readHistory(key) {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(key));
+    return Array.isArray(saved) ? saved : [];
+  } catch { return []; }
+}
 
 export default function ChatPage() {
-  const [messages, setMessages] = useState([
-    { role: 'assistant', content: 'नमस्ते! I\'m VaadaBot 🤖 — your AI guide for Indian election manifestos and political promises. Ask me anything about party promises, manifesto comparisons, or political history!' }
-  ]);
-  const [input, setInput] = useState('');
-  const [loading, setLoading] = useState(false);
+  const { user, loading } = useAuth();
+  if (loading) return null;
+  const account = user?._id || 'guest';
+  return <Assistant key={account} account={account} />;
+}
 
-  // RAG mode
-  const [mode, setMode] = useState('general'); // general | rag
-  const [manifestos, setManifestos] = useState([]);
-  const [selectedManifesto, setSelectedManifesto] = useState('');
-  const [parties, setParties] = useState([]);
-
-  const endRef = useRef(null);
+function Assistant({ account }) {
+  const { t, lang } = useReading();
+  const [docs, setDocs] = useState([]);
+  const [failed, setFailed] = useState(false);
+  const [mode, setMode] = useState(0);
+  const [manifestoId, setManifestoId] = useState('');
+  const [reply, setLanguage] = useState('');
+  const language = reply || (lang === 'en' ? 'Auto' : languages[lang][0]);
+  const selected = mode && manifestoId ? [manifestoId] : [];
+  const ready = !mode || docs.some(doc => doc._id === manifestoId);
+  const storageKey = 'vt.chat.' + account + '.' + (mode ? manifestoId || 'unselected' : 'general');
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages]);
+    if (!mode || docs.length) return;
+    manifestoAPI.getAll().then(({ data }) => setDocs(data.filter(m => m.status === 'indexed')))
+      .catch(() => setFailed(true));
+  }, [mode, docs.length]);
 
-  useEffect(() => {
-    manifestoAPI.getAll().then(r => setManifestos(r.data || [])).catch(() => {});
-    partyAPI.getAll().then(r => setParties(r.data || [])).catch(() => {});
-  }, []);
-
-  const sendMessage = async () => {
-    if (!input.trim() || loading) return;
-
-    const userMsg = { role: 'user', content: input };
-    const newMessages = [...messages, userMsg];
-    setMessages(newMessages);
-    setInput('');
-    setLoading(true);
-
-    try {
-      let response;
-      let sources = [];
-      if (mode === 'rag' && selectedManifesto) {
-        const { data } = await aiAPI.askManifesto(selectedManifesto, input);
-        response = data.answer;
-        sources = data.sources || [];
-      } else {
-        const apiMessages = newMessages.map(m => ({ role: m.role, content: m.content }));
-        const { data } = await aiAPI.chat(apiMessages);
-        response = data.response;
-      }
-      setMessages(prev => [...prev, { role: 'assistant', content: response, sources }]);
-    } catch (e) {
-      setMessages(prev => [...prev, { role: 'assistant', content: '❌ Error: ' + (e.response?.data?.message || e.message) }]);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const suggestedQuestions = [
-    'What did BJP promise about farmers in 2019?',
-    'Compare AAP and Congress on education',
-    'Which party has best healthcare promises?',
-    'What is NYAY scheme?',
-  ];
-
-  const getManifestoLabel = (m) => {
-    const party = parties.find(p => p._id === (m.party?._id || m.party));
-    return `${party?.abbreviation || '?'} - ${m.election}`;
-  };
-
-  return (
-    <div className="max-w-3xl mx-auto px-4 py-8 h-full flex flex-col">
-      <div className="mb-4">
-        <h1 className="text-2xl font-bold mb-1" style={{ color: 'var(--text)' }}>🤖 VaadaBot — AI Chat</h1>
-        <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Ask anything about Indian politics and election promises</p>
+  return <div className="max-w-4xl mx-auto px-4 py-8">
+    <p className="vt-kicker">VaadaBot</p>
+    <h1 className="text-3xl mt-2 mb-5">{t('Ask about election promises')}</h1>
+    <div className="card p-4 mb-4">
+      <div className="flex flex-wrap gap-2 items-center">
+        {modes.map((name, i) => <button key={name} aria-pressed={mode === i}
+          className={mode === i ? 'vt-action' : 'px-3 py-2 rounded-lg border'}
+          onClick={() => setMode(i)}>{t(name)}</button>)}
+        <select aria-label="Reply language" className="select sm:ml-auto" style={{ width: 'auto' }}
+          value={language} onChange={e => setLanguage(e.target.value)}>
+          {['Auto', 'English', 'Hindi', 'Hinglish', 'Bengali', 'Tamil'].map(name =>
+            <option key={name} value={name}>{name === 'Auto' ? 'Match my language' : name}</option>)}
+        </select>
       </div>
-
-      {/* Mode switcher */}
-      <div className="card p-3 mb-4 flex items-center gap-4 flex-wrap">
-        <div className="flex gap-2">
-          <button onClick={() => setMode('general')}
-            className={`px-3 py-1.5 rounded text-sm font-medium transition-colors`}
-            style={{
-              backgroundColor: mode === 'general' ? 'var(--primary)' : 'var(--bg-muted)',
-              color: mode === 'general' ? '#fff' : 'var(--text-soft)'
-            }}>
-            💬 General Chat
-          </button>
-          <button onClick={() => setMode('rag')}
-            className={`px-3 py-1.5 rounded text-sm font-medium transition-colors`}
-            style={{
-              backgroundColor: mode === 'rag' ? 'var(--primary)' : 'var(--bg-muted)',
-              color: mode === 'rag' ? '#fff' : 'var(--text-soft)'
-            }}>
-            📄 Ask Manifesto (RAG)
-          </button>
-        </div>
-
-        {mode === 'rag' && (
-          <select value={selectedManifesto} onChange={e => setSelectedManifesto(e.target.value)} className="select flex-1">
-            <option value="">Select a manifesto...</option>
-            {manifestos.filter(m => m.status === 'indexed').map(m => (
-              <option key={m._id} value={m._id}>{getManifestoLabel(m)}</option>
-            ))}
-          </select>
-        )}
-      </div>
-
-      {/* Chat window */}
-      <div className="card mb-4 h-[500px] overflow-y-auto p-4 space-y-5 shadow-inner" style={{ backgroundColor: 'var(--bg-default)' }}>
-        {messages.map((msg, i) => (
-          <div key={i} className={`msg-appear flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-            <div className={`max-w-[85%] rounded-2xl px-5 py-3.5 text-sm shadow-sm ${
-              msg.role === 'user' 
-                ? 'bg-primary text-white rounded-br-none' 
-                : 'rounded-bl-none'
-            }`} style={msg.role === 'user' ? {} : { backgroundColor: 'var(--bg-card)', color: 'var(--text)', border: '1px solid var(--border)' }}>
-              {msg.role === 'user' ? (
-                <div className="whitespace-pre-wrap leading-relaxed">{msg.content}</div>
-              ) : (
-                <>
-                  <div className="prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed prose-li:marker:text-primary">
-                    <ReactMarkdown>{msg.content}</ReactMarkdown>
-                  </div>
-                  <CitationList sources={msg.sources} title="Manifesto Citations" />
-                </>
-              )}
-            </div>
-          </div>
-        ))}
-        {loading && (
-          <div className="flex justify-start">
-            <div className="rounded-2xl rounded-bl-none px-4 py-3" style={{ backgroundColor: 'var(--bg-muted)' }}>
-              <div className="flex gap-1 items-center">
-                <div className="w-2 h-2 rounded-full animate-bounce" style={{ backgroundColor: 'var(--text-faint)', animationDelay: '0ms' }} />
-                <div className="w-2 h-2 rounded-full animate-bounce" style={{ backgroundColor: 'var(--text-faint)', animationDelay: '150ms' }} />
-                <div className="w-2 h-2 rounded-full animate-bounce" style={{ backgroundColor: 'var(--text-faint)', animationDelay: '300ms' }} />
-              </div>
-            </div>
-          </div>
-        )}
-        <div ref={endRef} />
-      </div>
-
-      {/* Suggested questions */}
-      {messages.length <= 1 && (
-        <div className="flex flex-wrap gap-2 mb-3">
-          {suggestedQuestions.map(q => (
-            <button key={q} onClick={() => setInput(q)}
-              className="text-xs px-3 py-1.5 rounded-full border transition-colors"
-              style={{ borderColor: 'var(--primary)', color: 'var(--primary)' }}
-              onMouseEnter={e => { e.currentTarget.style.backgroundColor = 'var(--primary)'; e.currentTarget.style.color = '#fff'; }}
-              onMouseLeave={e => { e.currentTarget.style.backgroundColor = 'transparent'; e.currentTarget.style.color = 'var(--primary)'; }}>
-              {q}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* Input */}
-      <div className="flex gap-2">
-        <input
-          value={input}
-          onChange={e => setInput(e.target.value)}
-          onKeyDown={e => e.key === 'Enter' && !e.shiftKey && sendMessage()}
-          placeholder={mode === 'rag' ? 'Ask about this manifesto...' : 'Ask about any party, promise, or election...'}
-          className="input flex-1"
-          disabled={loading || (mode === 'rag' && !selectedManifesto)}
-        />
-        <button onClick={sendMessage} disabled={loading || !input.trim() || (mode === 'rag' && !selectedManifesto)}
-          className="btn-primary flex items-center gap-1 disabled:opacity-60">
-          {loading ? <LoadingSpinner size="sm" /> : 'Send'}
-        </button>
-      </div>
-      {mode === 'rag' && !selectedManifesto && (
-        <p className="text-xs mt-1" style={{ color: '#d97706' }}>⚠️ Select an indexed manifesto to use RAG mode</p>
-      )}
+      {mode === 1 && <select className="select mt-3" aria-label="Manifesto"
+        value={manifestoId} onChange={e => setManifestoId(e.target.value)}>
+        <option value="">{t('Select a manifesto')}</option>
+        {docs.map(m =>
+          <option key={m._id} value={m._id}>{m.party?.abbreviation || m.party?.name} · {m.election}</option>)}
+      </select>}
+      <p className="text-xs mt-3" style={{ color: 'var(--text-muted)' }}>
+        {!mode ? 'General answers can be inaccurate. Choose a manifesto for document citations.' :
+          failed ? 'Unable to load manifestos.' : !docs.length ? 'No indexed documents available yet.' :
+          'Answers use selected manifesto excerpts. Check the quoted text before relying on an answer.'}
+      </p>
     </div>
-  );
+    <Conversation key={storageKey} storageKey={storageKey} ids={selected} ready={ready} language={language}/>
+  </div>;
+}
+
+function Conversation({ storageKey, ids, ready, language }) {
+  const {t,lang} = useReading();
+  const [messages, setMessages] = useState(() => readHistory(storageKey));
+  const [input, setInput] = useState('');
+  const [draft, setDraft] = useState(null);
+  const [error, setError] = useState('');
+  const [listening, setListening] = useState(false);
+  const request = useRef(null);
+  const voice = useRef(null);
+  const windowRef = useRef(null);
+  const Recognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+  useEffect(() => () => {
+    request.current?.abort();
+    voice.current?.abort();
+  }, []);
+  useEffect(() => {
+    const box = windowRef.current;
+    box.scrollTop = box.scrollHeight;
+  }, [draft, messages]);
+
+  function save(next) {
+    setMessages(next);
+    try {
+      if (next.length) sessionStorage.setItem(storageKey, JSON.stringify(next));
+      else sessionStorage.removeItem(storageKey);
+    } catch { setError('Browser storage unavailable. History will only last on this page.'); }
+  }
+
+  function dictate() {
+    if (listening) return voice.current?.stop();
+    const rec = new Recognition();
+    voice.current = rec;
+    rec.lang = locale(language,'',lang);
+    rec.onresult = e => setInput(value => (value + ' ' + e.results[0][0].transcript).trim().slice(0, 4000));
+    rec.onerror = () => setError('Voice input unavailable. Check microphone permissions or type your question.');
+    rec.onend = () => setListening(false);
+    setError('');
+    setListening(true);
+    try { rec.start(); } catch { setListening(false); setError('Voice input unavailable.'); }
+  }
+
+  async function send(e) {
+    e.preventDefault();
+    if (!ready || !input.trim() || draft || listening) return;
+    const controller = new AbortController();
+    request.current = controller;
+    const question = { role: 'user', content: input.trim() };
+    const history = [...messages, question];
+    let answer = { role: 'assistant', language, content: '', sources: [] };
+    setError('');
+    setDraft([question, answer]);
+    setInput('');
+    try {
+      await streamAnswer({
+        language, ids, messages: history.slice(-12).map(({ role, content }) => ({ role, content })),
+      }, controller.signal, event => {
+        answer = { ...answer, content: answer.content + (event.text || ''), sources: event.sources || answer.sources };
+        setDraft([question, answer]);
+      });
+      if (!answer.content.trim()) throw new Error('Empty response. Try a more specific question.');
+      if (!controller.signal.aborted) save([...history, answer].slice(-24));
+    } catch (err) {
+      setInput(question.content);
+      setError(controller.signal.aborted ? 'Stopped. Your question is ready to edit.' : err.message);
+    } finally {
+      setDraft(null);
+    }
+  }
+
+  return <>
+    <div className="flex justify-between items-center text-xs mb-2">
+      <span>Last 12 exchanges per selection in this tab</span>
+      <button disabled={!!draft || !messages.length} onClick={() => { setError(''); save([]); }}
+        className="underline disabled:opacity-50">{t('Clear chat')}</button>
+    </div>
+    <div ref={windowRef} className="card p-4 space-y-4 overflow-y-auto" style={{ height: 'clamp(260px,42vh,520px)' }}>
+      {!messages.length && !draft && <div className="text-center py-12">
+        <h2 className="text-xl mb-2">{ready ? t('What would you like to know?') : 'Choose a manifesto to start'}</h2>
+        <p>{!ready || ids.length ? 'Ask about a policy, a specific target or an election deadline.' : 'Try a suggested question below or write your own.'}</p>
+      </div>}
+      {[...messages, ...(draft || [])].map((msg, i) => msg.role === 'user' ?
+        <p className="ml-auto rounded-xl px-4 py-3 max-w-[85%] w-fit break-words text-white bg-emerald-800" key={i}>{msg.content}</p> :
+        <div key={i} className="prose prose-sm dark:prose-invert max-w-none break-words">
+          <ReactMarkdown skipHtml allowedElements={['p','strong','em','ul','ol','li','h1','h2','h3','blockquote','code','br']} unwrapDisallowed>
+            {msg.content || 'Preparing answer…'}
+          </ReactMarkdown>
+          {i < messages.length && <Speech text={msg.content} language={msg.language}/>}
+          <CitationList sources={msg.sources}/>
+        </div>)}
+    </div>
+    {error && <p role="alert" className="my-2 text-red-600">{error}</p>}
+    <div className="flex flex-wrap gap-2 my-3">
+      {(messages.length ? followUps : starters).map(q => <button key={q} className="text-xs border rounded-full px-3 py-2"
+        disabled={!!draft} onClick={() => setInput(q)}>{q}</button>)}
+    </div>
+    <form onSubmit={send} className="flex gap-2 flex-wrap">
+      <input aria-label="Question" className="input flex-1 min-w-0" value={input} maxLength={4000}
+        disabled={!!draft} onChange={e => setInput(e.target.value)} placeholder={t('Ask VaadaBot…')} />
+      {Recognition && <button type="button" disabled={!!draft} onClick={dictate} className="border rounded-lg px-3">
+        {listening ? t('Stop') : t('Dictate')}</button>}
+      {draft ? <button key="stop" className="vt-action" type="button" onClick={() => request.current.abort()}>{t('Stop')}</button> :
+        <button key="send" className="vt-action disabled:opacity-50" disabled={!ready || !input.trim() || listening}>{t('Send')}</button>}
+    </form>
+  </>;
 }

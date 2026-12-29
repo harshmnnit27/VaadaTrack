@@ -1,10 +1,13 @@
+import { useReading } from '../context/reading';
 import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { partyAPI, manifestoAPI, aiAPI } from '../services/api';
 import { LoadingSpinner, ProgressBar } from '../components/common';
+import CitationList from '../components/common/CitationList';
 import ReactMarkdown from 'react-markdown';
 
 export default function ComparePage() {
+  const { t } = useReading();
   const [searchParams, setSearchParams] = useSearchParams();
   const [parties, setParties] = useState([]);
   const [manifestos, setManifestos] = useState([]);
@@ -13,6 +16,7 @@ export default function ComparePage() {
   const [manifesto1, setManifesto1] = useState(() => searchParams.get('m1') || '');
   const [manifesto2, setManifesto2] = useState(() => searchParams.get('m2') || '');
   const [topic, setTopic] = useState(() => searchParams.get('topic') || '');
+  const [sources, setSources] = useState([]);
   const [comparison, setComparison] = useState('');
   const [loading, setLoading] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -60,11 +64,13 @@ export default function ComparePage() {
 
   const handleCompare = async () => {
     if (!manifesto1 || !manifesto2 || !topic.trim()) return alert('Select both manifestos and enter a topic');
+    setSources([]);
     setLoading(true);
     setComparison('');
     try {
       const { data } = await aiAPI.compareManifestos(manifesto1, manifesto2, topic);
       setComparison(data.comparison);
+      setSources(data.sources || []);
     } catch (e) { setComparison('Error: ' + (e.response?.data?.message || e.message)); }
     finally { setLoading(false); }
   };
@@ -85,7 +91,7 @@ export default function ComparePage() {
             <div className="text-xs" style={{ color: 'var(--text-muted)' }}>{data.stats?.total || 0} promises tracked</div>
           </div>
         </div>
-        <ProgressBar value={rate} color={color} label="Fulfillment Rate" />
+        {data.stats?.total ? <ProgressBar value={rate} color={color} label="Fulfillment Rate" /> : <p>No promises tracked yet</p>}
         <div className="grid grid-cols-3 gap-2 mt-3 text-center text-xs">
           <div className="rounded p-1.5" style={{ backgroundColor: 'rgba(16,185,129,0.1)' }}>
             <div className="font-bold" style={{ color: '#10b981' }}>{data.stats?.fulfilled || 0}</div>
@@ -108,7 +114,7 @@ export default function ComparePage() {
     <div className="max-w-5xl mx-auto px-4 py-8">
       <div className="flex items-start justify-between gap-4 flex-wrap mb-6">
         <div>
-          <h1 className="text-2xl font-bold mb-1" style={{ color: 'var(--text)' }}>Compare Parties</h1>
+          <h1 className="text-2xl font-bold mb-1" style={{ color: 'var(--text)' }}>{t('Compare Parties')}</h1>
           <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Side-by-side comparison of parties and their manifestos</p>
         </div>
         {(sel1 || sel2 || topic) && (
@@ -176,6 +182,7 @@ export default function ComparePage() {
         {comparison && (
           <div className="rounded-lg p-5 mt-4 prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed prose-li:marker:text-primary" style={{ backgroundColor: 'var(--bg-muted)', color: 'var(--text)' }}>
             <ReactMarkdown>{comparison}</ReactMarkdown>
+            <CitationList sources={sources} />
           </div>
         )}
       </div>

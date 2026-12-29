@@ -10,7 +10,8 @@ const protect = async (req, res, next) => {
 
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = await User.findById(decoded.id).select('-password');
+    const user = await User.findById(decoded.id).select('-password');
+    req.user = user && (decoded.version ?? 0) === (user.sessionVersion ?? 0) ? user : null;
     if (!req.user) {
       return res.status(401).json({ message: 'Not authorized, user not found' });
     }
@@ -29,7 +30,8 @@ const optionalProtect = async (req, res, next) => {
 
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = await User.findById(decoded.id).select('-password');
+    const user = await User.findById(decoded.id).select('-password');
+    req.user = user && (decoded.version ?? 0) === (user.sessionVersion ?? 0) ? user : null;
   } catch (err) {
     // Ignore invalid token for public routes
   }

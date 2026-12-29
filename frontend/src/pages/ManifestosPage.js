@@ -1,3 +1,6 @@
+import { useReading } from '../context/reading';
+import { publisher } from '../components/common/provenance';
+import { regions, regionFor } from '../components/insights/data';
 import React, { useState, useEffect, useCallback } from 'react';
 import { manifestoAPI, partyAPI, aiAPI } from '../services/api';
 import { LoadingSpinner, EmptyState, CategoryBadge } from '../components/common';
@@ -5,11 +8,27 @@ import CitationList from '../components/common/CitationList';
 import { useAuth } from '../context/AuthContext';
 import ReactMarkdown from 'react-markdown';
 
+function Language({ value, change }) {
+  return <label className="block text-sm my-3">OCR language
+    <select value={value} onChange={e => change(e.target.value)} className="select mt-1">
+      <option value="eng">English</option>
+      <option value="hin">Hindi + English</option>
+      <option value="tam">Tamil + English</option>
+      <option value="tel">Telugu + English</option>
+    </select>
+  </label>;
+}
+
 export default function ManifestosPage() {
+  const { t, lite } = useReading();
   const { isAdmin } = useAuth();
   const [manifestos, setManifestos] = useState([]);
   const [parties, setParties] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [region, setRegion] = useState(() => new URLSearchParams(window.location.search).get('region') || '');
+  const visible = region ? manifestos.filter(m => regionFor(m.election) === region) : manifestos;
+  const indexedRegions = new Set(manifestos.filter(m => m.status === 'indexed' && m.sourceUrl)
+    .map(m => regionFor(m.election)).filter(code => regions.some(([id]) => code === id)));
   const [selected, setSelected] = useState(null);
   const [query, setQuery] = useState('');
   const [answer, setAnswer] = useState(null);
@@ -21,6 +40,11 @@ export default function ManifestosPage() {
   const [form, setForm] = useState({ partyId: '', election: '', year: '', electionType: 'Lok Sabha', text: '' });
   const [uploading, setUploading] = useState(false);
   const [uploadMethod, setUploadMethod] = useState('text');
+  const [catalogue, setCatalogue] = useState(null);
+  const [entry, setEntry] = useState(null);
+  const [language, setLanguage] = useState('eng');
+  const [retryLanguage, setRetryLanguage] = useState('');
+  const [confirmed, setConfirmed] = useState(false);
   const [selectedFile, setSelectedFile] = useState(null);
 
   const refreshManifestos = useCallback(async () => {
@@ -43,14 +67,34 @@ export default function ManifestosPage() {
     if (!hasProcessing) return;
     const timer = setInterval(() => {
       refreshManifestos().catch(() => {});
-    }, 5000);
+    }, lite ? 60000 : 5000);
     return () => clearInterval(timer);
-  }, [hasProcessing, refreshManifestos]);
+  }, [hasProcessing, refreshManifestos, lite]);
+
+  useEffect(() => {
+    if (uploadMethod !== 'sansad' || !isAdmin) return;
+    setCatalogue(null);
+    setEntry(null);
+    setConfirmed(false);
+    manifestoAPI.sansad().then(r => setCatalogue(r.data)).catch(() => setCatalogue([]));
+  }, [uploadMethod, isAdmin]);
+
+  function pickDocument(id) {
+    const item = catalogue.find(d => d.id === id);
+    setEntry(item);
+    setConfirmed(false);
+    if (!item) return;
+    setLanguage(item.language);
+    const party = parties.find(p => p.abbreviation === item.abbreviation || item.party.toLowerCase() === p.name.toLowerCase() ||
+      item.party.includes('(' + p.abbreviation + ')'));
+    setForm(prev => ({ ...prev, partyId: party?._id || '', year: item.year,
+      election: item.election || '', electionType: item.electionType || (item.label.includes('Delhi') ? 'State Assembly' : 'Lok Sabha') }));
+  }
 
   const handleReindex = async (id) => {
     setActionBusy(true);
     try {
-      await manifestoAPI.reindex(id);
+      await manifestoAPI.reindex(id, retryLanguage || selected?.ocrLanguage);
       await refreshManifestos();
     } catch (e) {
       alert('Reindex failed: ' + (e.response?.data?.message || e.message));
@@ -118,23 +162,32 @@ export default function ManifestosPage() {
   };
 
   const handleUploadPDF = async () => {
-    if (!form.partyId || !form.election || !form.year || !selectedFile) return alert('Fill all fields and select a PDF');
+    const importing = uploadMethod === 'sansad';
+    if (!form.partyId || !form.election.trim() || !form.year || (importing ? !entry || !confirmed : !selectedFile)) {
+      return alert('Select the document and confirm the party, election and year.');
+    }
     setUploading(true);
     try {
-      const formData = new FormData();
-      formData.append('partyId', form.partyId);
-      formData.append('election', form.election);
-      formData.append('year', form.year);
-      formData.append('electionType', form.electionType);
-      formData.append('pdf', selectedFile);
-
-      await manifestoAPI.uploadPDF(formData);
-      alert('Manifesto PDF submitted! Processing in background...');
+      const fields = { partyId: form.partyId, election: form.election, year: form.year,
+        electionType: form.electionType, ocrLanguage: language };
+      let result;
+      if (importing) {
+        result = await manifestoAPI.importSansad({ ...fields, entryId: entry.id });
+      } else {
+        const payload = new FormData();
+        Object.entries(fields).forEach(([key, value]) => payload.append(key, value));
+        payload.append('pdf', selectedFile);
+        result = await manifestoAPI.uploadPDF(payload);
+      }
       setShowUpload(false);
       setSelectedFile(null);
-      // Refresh
+      setEntry(null);
+      setConfirmed(false);
+      setAnswer(null);
+      setRetryLanguage('');
       const { data } = await manifestoAPI.getAll();
       setManifestos(data);
+      setSelected(data.find(m => m._id === result.data._id) || null);
     } catch (e) { alert('Upload failed: ' + (e.response?.data?.message || e.message)); }
     finally { setUploading(false); }
   };
@@ -143,8 +196,8 @@ export default function ManifestosPage() {
     <div className="max-w-7xl mx-auto px-4 py-8">
       <div className="flex items-center justify-between mb-6">
         <div>
-          <h1 className="text-2xl font-bold mb-1" style={{ color: 'var(--text)' }}>Election Manifestos</h1>
-          <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Upload manifestos, then ask AI questions using RAG</p>
+          <h1 className="text-2xl font-bold mb-1" style={{ color: 'var(--text)' }}>{t('Election Manifestos')}</h1>
+          <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Explore original documents and ask questions with page citations.</p>
         </div>
         {isAdmin && (
           <button onClick={() => setShowUpload(!showUpload)} className="btn-primary">
@@ -153,11 +206,48 @@ export default function ManifestosPage() {
         )}
       </div>
 
+      {!loading && <section className="card p-4 mb-5 flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h2 className="text-lg">State manifesto coverage</h2>
+          <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{indexedRegions.size} of {regions.length} states and union territories have indexed documents with source links.</p>
+        </div>
+        <select aria-label="Manifesto region" className="select sm:max-w-xs" value={region}
+          onChange={e => {
+            const url = new URL(window.location.href);
+            if (e.target.value) url.searchParams.set('region', e.target.value);
+            else url.searchParams.delete('region');
+            window.history.replaceState(window.history.state, '', url);
+            setRegion(e.target.value); setSelected(null); setAnswer(null);
+          }}>
+          <option value="">All elections</option>
+          <option value="national">National elections</option>
+          {[...regions].sort((a,b) => a[1].localeCompare(b[1])).map(([code,name]) =>
+            <option key={code} value={code}>{name} ({manifestos.filter(m => regionFor(m.election) === code).length})</option>)}
+          <option value="other">Unclassified</option>
+        </select>
+      </section>}
       {/* Upload form */}
       {showUpload && isAdmin && (
         <div className="card p-5 mb-6">
           <h2 className="font-semibold mb-4" style={{ color: 'var(--text)' }}>Add Manifesto</h2>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3">
+          <div className="flex flex-wrap gap-3 mb-4">
+            {Object.entries({ sansad: 'Import official PDF', pdf: 'Upload PDF', text: 'Paste text' }).map(([key, title]) =>
+              <button key={key} disabled={uploading} aria-pressed={uploadMethod === key}
+                className={uploadMethod === key ? 'vt-action' : 'btn-secondary'} onClick={() => setUploadMethod(key)}>{title}</button>)}
+          </div>
+          {uploadMethod === 'sansad' && <div className="mb-4 space-y-2">
+            <p>Choose a document from Digital Sansad or a listed party website.</p>
+            {catalogue && !catalogue.some(item => item.publisher === 'Digital Sansad') && <p role="alert">Digital Sansad is unavailable. Only party sources are listed.</p>}
+            <a className="underline" href="https://sansad.in/ls/library/manifestos" target="_blank" rel="noopener noreferrer">Parliament Library catalogue ↗</a>
+            {!catalogue ? <p>Loading catalogue…</p> : !catalogue.length ?
+              <p role="alert">Catalogue unavailable. Try again later or upload the PDF directly.</p> :
+              <select className="select" aria-label="Official document" value={entry?.id || ''} onChange={e => pickDocument(e.target.value)}>
+                <option value="">Select a document</option>
+                {catalogue.map(item => <option value={item.id} key={item.id}>{item.publisher} · {item.party} · {item.label}</option>)}
+              </select>}
+            {entry && <a className="block underline break-all" href={entry.url} target="_blank" rel="noopener noreferrer">Check original PDF ↗ {entry.url.split('/').pop().split('?')[0]}</a>}
+          </div>}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-3" onChange={() => setConfirmed(false)}>
             <select value={form.partyId} onChange={e => setForm({ ...form, partyId: e.target.value })} className="select">
               <option value="">Select Party</option>
               {parties.map(p => <option key={p._id} value={p._id}>{p.name}</option>)}
@@ -170,23 +260,12 @@ export default function ManifestosPage() {
               {['Lok Sabha', 'State Assembly', 'Local Body'].map(t => <option key={t}>{t}</option>)}
             </select>
           </div>
-          {/* Toggle */}
-          <div className="flex gap-4 mb-3 border-b pb-3" style={{ borderColor: 'var(--border)' }}>
-            <label className="flex items-center gap-2 text-sm cursor-pointer" style={{ color: 'var(--text)' }}>
-              <input type="radio" name="uploadMethod" checked={uploadMethod === 'text'} onChange={() => setUploadMethod('text')} className="accent-primary" />
-              Paste Text
-            </label>
-            <label className="flex items-center gap-2 text-sm cursor-pointer" style={{ color: 'var(--text)' }}>
-              <input type="radio" name="uploadMethod" checked={uploadMethod === 'pdf'} onChange={() => setUploadMethod('pdf')} className="accent-primary" />
-              Upload PDF
-            </label>
-          </div>
-
+          {uploadMethod !== 'text' && <Language value={language} change={value => { setLanguage(value); setConfirmed(false); }}/>}
           {uploadMethod === 'text' ? (
             <textarea rows={6} placeholder="Paste manifesto text here..." value={form.text}
               onChange={e => setForm({ ...form, text: e.target.value })}
               className="input mb-3" />
-          ) : (
+          ) : uploadMethod === 'pdf' ? (
             <div className="border-2 border-dashed rounded-lg p-6 flex flex-col items-center justify-center mb-3" style={{ borderColor: 'var(--border)', backgroundColor: 'var(--bg-muted)' }}>
               <input type="file" accept="application/pdf" onChange={handleFileChange} className="hidden" id="pdf-upload" />
               <label htmlFor="pdf-upload" className="cursor-pointer btn-secondary text-sm mb-2">
@@ -198,10 +277,13 @@ export default function ManifestosPage() {
                 <p className="text-sm" style={{ color: 'var(--text-muted)' }}>No file selected (PDF only)</p>
               )}
             </div>
-          )}
+          ) : <label className="block my-3">
+            <input type="checkbox" checked={confirmed} disabled={!entry} onChange={e => setConfirmed(e.target.checked)} /> I checked the party, election, year and language against the original PDF.
+          </label>}
+          {uploadMethod !== 'text' && <p className="text-sm mb-3">The original PDF will be public. Scanned pages use local OCR. Extracted text goes to Groq for summaries and topics.</p>}
           <div className="flex gap-2">
-            <button onClick={uploadMethod === 'text' ? handleUploadText : handleUploadPDF} disabled={uploading} className="btn-primary disabled:opacity-60">
-              {uploading ? 'Submitting...' : 'Submit & Process'}
+            <button onClick={uploadMethod === 'text' ? handleUploadText : handleUploadPDF} disabled={uploading || (uploadMethod === 'sansad' && !confirmed)} className="btn-primary disabled:opacity-60">
+              {uploading ? 'Submitting...' : uploadMethod === 'sansad' ? 'Import and index' : 'Submit & Process'}
             </button>
             <button onClick={() => setShowUpload(false)} className="btn-secondary">Cancel</button>
           </div>
@@ -211,20 +293,21 @@ export default function ManifestosPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Manifesto list */}
         <div className="lg:col-span-1">
-          <h2 className="font-semibold mb-3" style={{ color: 'var(--text)' }}>Manifestos ({manifestos.length})</h2>
+          <h2 className="font-semibold mb-3" style={{ color: 'var(--text)' }}>Manifestos ({visible.length})</h2>
           {loading ? <LoadingSpinner /> :
-            manifestos.length === 0 ? <EmptyState icon="📄" title="No manifestos yet" /> :
+            visible.length === 0 ? <EmptyState icon="📄" title="No manifestos yet" /> :
               <div className="space-y-2">
-                {manifestos.map(m => (
-                  <button key={m._id} onClick={() => { setSelected(m); setAnswer(null); }}
+                {visible.map(m => (
+                  <button key={m._id} onClick={() => { setSelected(m); setAnswer(null); setRetryLanguage(''); }}
                     className={`w-full text-left p-3 rounded-lg border transition-colors`}
                     style={{
                       borderColor: selected?._id === m._id ? 'var(--primary)' : 'var(--border)',
                       backgroundColor: selected?._id === m._id ? 'var(--primary-50)' : 'var(--bg-card)'
                     }}>
                     <div className="font-medium text-sm" style={{ color: 'var(--text)' }}>{getPartyName(m)} — {m.election}</div>
-                    <div className="text-xs mt-0.5 flex items-center gap-2" style={{ color: 'var(--text-muted)' }}>
-                      <span>{m.electionType}</span>
+                    <div className="text-xs mt-0.5 flex flex-wrap items-center gap-2" style={{ color: 'var(--text-muted)' }}>
+                      <span>{m.electionType} {m.ocrLanguage?.toUpperCase()}</span>
+                      <span>{publisher(m.sourceUrl)}</span>
                       <span className="px-1.5 rounded" style={{
                         backgroundColor: m.status === 'indexed' ? 'rgba(16,185,129,0.1)' : m.status === 'processing' ? 'rgba(234,179,8,0.1)' : 'var(--bg-muted)',
                         color: m.status === 'indexed' ? '#10b981' : m.status === 'processing' ? '#eab308' : 'var(--text-soft)'
@@ -273,6 +356,18 @@ export default function ManifestosPage() {
                   </div>
                 )}
               </div>
+              {selected.pdfId && <div className="text-sm my-4 rounded-lg p-4 space-y-2 break-words" style={{ background: 'var(--bg-muted)' }}>
+                {selected.sourceUrl && <>
+                  <a className="underline font-semibold" href={selected.sourceUrl} target="_blank" rel="noopener noreferrer">{publisher(selected.sourceUrl)} · Original source ↗</a>
+                  <p>{selected.sourceParty} · {selected.sourceLabel} · Retrieved {new Date(selected.fetchedAt).toLocaleDateString('en-IN')}</p>
+                </>}
+                <a className="block underline" href={(process.env.REACT_APP_API_URL || '/api') + '/manifestos/' + selected._id + '/pdf'} target="_blank" rel="noopener noreferrer">Open archived PDF ↗</a>
+                {selected.pageCount > 0 && <p>{selected.pageCount} pages · {selected.ocrPages?.length || 0} read with OCR</p>}
+                {!!selected.skippedPages?.length && <p>Excluded pages without reliable text · {selected.skippedPages.join(', ')}. Check the PDF before drawing conclusions.</p>}
+                {selected.pdfHash && <details><summary className="cursor-pointer">File fingerprint (SHA-256)</summary><code className="break-all">{selected.pdfHash}</code></details>}
+                {isAdmin && selected.status !== 'processing' && <Language value={retryLanguage || selected.ocrLanguage || 'eng'} change={setRetryLanguage}/>}
+              </div>}
+              {selected.processingNote && <p className="text-sm mb-2">{selected.processingNote}</p>}
               {selected.categories?.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 mb-3">
                   {selected.categories.map(cat => (

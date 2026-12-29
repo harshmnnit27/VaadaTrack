@@ -10,6 +10,7 @@ const partySchema = new mongoose.Schema({
   description: { type: String },
   website: { type: String },
   state: { type: String, default: 'National' }, 
+  states: [String],
   totalPromises: { type: Number, default: 0 },
   fulfilledPromises: { type: Number, default: 0 },
   partialPromises: { type: Number, default: 0 },

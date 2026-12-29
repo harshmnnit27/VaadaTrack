@@ -1,0 +1,23 @@
+.personal { max-width:920px; padding:46px 0 72px; overflow-wrap:anywhere; }
+.personal h1 { color:var(--ink); font:bold clamp(36px,5vw,54px)/1.1 Georgia,serif; letter-spacing:-.035em; margin:12px 0 26px; }
+.personal nav,.personal-actions,.personal-row,.personal-actions button { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+.personal nav { margin-bottom:20px; }
+.personal nav a,.personal-actions button { padding:10px 14px; border-radius:9px; font-weight:600; background:var(--bg-card); border:1px solid var(--border); }
+.personal nav a[aria-current],.personal-actions button[aria-pressed=true] { background:#31582c; color:white; border-color:#31582c; }
+.personal nav b { margin-left:6px; }
+.personal-row { border-top:1px solid var(--border); justify-content:space-between; padding:18px 0; color:var(--text-muted); }
+.personal-row>span,.personal-row>a { flex:1 1 280px; }
+.personal-row strong { display:block; margin:5px 0; color:var(--ink); font-size:16px; }
+.personal-row:hover strong { color:var(--green); text-decoration:underline; }
+.personal-row time { font-size:12px; }
+.personal-new,.personal-badge { display:inline-block; font-size:12px; background:#ffbd65; color:#293226; padding:2px 7px; border-radius:12px; margin-right:8px; }
+.personal-actions { margin-top:14px; }
+.personal-actions button { font-size:13px; gap:7px; }
+.personal-actions button:disabled { opacity:.65; }
+.personal-actions button:hover,.personal nav a:hover { border-color:var(--green); }
+.vt-bar nav { gap:clamp(12px,1.4vw,23px); }
+@media(max-width:1210px) { .vt-bar nav.vt-open { gap:4px; } }
+@media(max-width:600px) {
+  .personal nav { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .personal nav a { font-size:13px; padding:10px; }
+}

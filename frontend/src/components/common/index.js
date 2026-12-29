@@ -1,3 +1,4 @@
+import { useReading } from '../../context/reading';
 import React from 'react';
 
 // ── StatusBadge ──────────────────────────────────────────────────────────────
@@ -11,6 +12,7 @@ const STATUS_CONFIG = {
 };
 
 export function StatusBadge({ status }) {
+  const { t } = useReading();
   const cfg = STATUS_CONFIG[status] || STATUS_CONFIG['Pending'];
   // detect dark mode via CSS var (simplest reliable way without context)
   const isDark = document.documentElement.classList.contains('dark');
@@ -25,7 +27,7 @@ export function StatusBadge({ status }) {
       style={{ color: textColor, backgroundColor: bgColor, border: `1px solid ${borderColor}` }}
     >
       <span className="w-1.5 h-1.5 rounded-full flex-shrink-0" style={{ backgroundColor: cfg.dot }} />
-      {status}
+      {t(status)}
     </span>
   );
 }

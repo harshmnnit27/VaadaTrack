@@ -7,7 +7,7 @@ const upload = multer({
     if (file.mimetype === 'application/pdf') {
       cb(null, true);
     } else {
-      cb(new Error('Only PDF files allowed'), false);
+      cb(Object.assign(new Error('Only PDF files allowed'), { status: 400 }), false);
     }
   }
 });

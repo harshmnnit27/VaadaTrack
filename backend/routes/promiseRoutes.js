@@ -2,7 +2,7 @@ const express = require('express');
 const asyncHandler = require('express-async-handler');
 const router = express.Router();
 const {
-  getPromises,
+  discoverEvidence, getPromises,
   getPromiseById,
   createPromise,
   updatePromise,
@@ -16,10 +16,11 @@ const {
 } = require('../controllers/promiseController');
 const { protect, optionalProtect, adminOnly } = require('../middleware/auth');
 
-router.get('/', asyncHandler(getPromises));
+router.get('/', optionalProtect, asyncHandler(getPromises));
 router.get('/stats/overview', asyncHandler(getOverviewStats));
 router.get('/evidence/pending', protect, adminOnly, asyncHandler(getPendingEvidence));
 router.get('/:id', optionalProtect, asyncHandler(getPromiseById));
+router.post('/discover', protect, adminOnly, asyncHandler(discoverEvidence));
 router.post('/', protect, adminOnly, asyncHandler(createPromise));
 router.put('/:id', protect, adminOnly, asyncHandler(updatePromise));
 router.delete('/:id', protect, adminOnly, asyncHandler(deletePromise));

@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import React, { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 
 function AuthCard({ title, subtitle, children }) {
@@ -45,6 +46,7 @@ export function LoginPage() {
   const [form, setForm] = useState({ email: '', password: '' });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const { from, passwordUpdated } = useLocation().state || {};
   const { login } = useAuth();
   const navigate = useNavigate();
 
@@ -53,7 +55,7 @@ export function LoginPage() {
     setLoading(true); setError('');
     try {
       await login(form.email, form.password);
-      navigate('/');
+      navigate(/^\/(account|promises)([/?]|$)/.test(from) ? from : '/', { replace: true });
     } catch (err) {
       setError(err.response?.data?.message || 'Login failed');
     } finally { setLoading(false); }
@@ -61,6 +63,7 @@ export function LoginPage() {
 
   return (
     <AuthCard title="Welcome back" subtitle="Sign in to your VaadaTrack account">
+      {passwordUpdated && <p role="status" className="mb-4">Password updated. Sign in with your new password.</p>}
       {error && (
         <div className="text-xs rounded-lg px-3.5 py-2.5 mb-5"
           style={{ backgroundColor: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.25)', color: '#ef4444' }}>
@@ -78,6 +81,7 @@ export function LoginPage() {
             onChange={e => setForm({ ...form, password: e.target.value })}
             className="input" required />
         </FieldGroup>
+        <Link to="/forgot-password" state={{ email: form.email }} className="block text-right text-sm font-medium" style={{ color: 'var(--green)' }}>Forgot password?</Link>
         <button type="submit" disabled={loading} className="btn-primary w-full py-2.5 mt-1">
           {loading ? 'Signing in…' : 'Sign in'}
         </button>
@@ -91,57 +95,114 @@ export function LoginPage() {
 }
 
 export function RegisterPage() {
-  const [form, setForm] = useState({ name: '', email: '', password: '' });
+  return <EmailForm reset={false}/>;
+}
+
+export function ForgotPasswordPage() {
+  return <EmailForm reset/>;
+}
+
+function EmailForm({ reset }) {
+  const location = useLocation();
+  const [email, setEmail] = useState(reset ? location.state?.email || '' : '');
+  const [sent, setSent] = useState(false);
+  const [wait, setWait] = useState(0);
+  const [code, setCode] = useState('');
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
-  const { register } = useAuth();
+  const [busy, setBusy] = useState('');
+  const { register, requestCode, logout } = useAuth();
   const navigate = useNavigate();
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    setLoading(true); setError('');
-    try {
-      await register(form.name, form.email, form.password);
-      navigate('/');
-    } catch (err) {
-      setError(err.response?.data?.message || 'Registration failed');
-    } finally { setLoading(false); }
-  };
+  useEffect(() => {
+    if (!wait) return;
+    const timer = setTimeout(() => setWait(wait - 1), 1000);
+    return () => clearTimeout(timer);
+  }, [wait]);
 
-  return (
-    <AuthCard title="Create an account" subtitle="Join VaadaTrack to track promises">
-      {error && (
-        <div className="text-xs rounded-lg px-3.5 py-2.5 mb-5"
-          style={{ backgroundColor: 'rgba(239,68,68,0.08)', border: '1px solid rgba(239,68,68,0.25)', color: '#ef4444' }}>
-          {error}
+  async function send() {
+    if (busy || wait) return;
+    setBusy('send');
+    setError('');
+    try {
+      if (reset) await api.post('/auth/forgot-password', { email: email.trim() });
+      else await requestCode(email.trim());
+      setCode('');
+      setSent(true);
+      setWait(60);
+    } catch (err) {
+      setError(err.response?.data?.message || 'Could not send the verification code.');
+    } finally { setBusy(''); }
+  }
+
+  async function submit(event) {
+    event.preventDefault();
+    if (!sent) return send();
+    if (busy) return;
+    const fields = new FormData(event.currentTarget);
+    if (reset && fields.get('password') !== fields.get('confirm')) {
+      setError('Passwords do not match.');
+      return;
+    }
+    setBusy('verify');
+    setError('');
+    try {
+      if (reset) {
+        await api.post('/auth/reset-password', { email: email.trim(), code, password: fields.get('password') });
+        logout();
+        navigate('/login', { replace: true, state: { passwordUpdated: true } });
+        return;
+      }
+      await register(fields.get('name'), email.trim(), fields.get('password'), code);
+      navigate('/', { replace: true });
+    } catch (err) {
+      setError(err.response?.data?.message || 'Verification failed. Please try again.');
+    } finally { setBusy(''); }
+  }
+
+  return <AuthCard title={reset ? 'Reset your password' : sent ? 'Verify your email' : 'Create an account'}
+    subtitle={reset ? (sent ? 'If this email is registered, a six-digit code will arrive shortly. It expires in 10 minutes.'
+      : 'Enter your account email to request a password reset code.') : sent ? 'Enter the latest six-digit code sent to ' + email + '. It expires in 10 minutes.'
+      : 'We’ll send you a one-time code to confirm your email address.'}>
+    {error && <p className="mb-4 text-sm" role="alert" style={{ color: 'var(--clay)' }}>{error}</p>}
+    <form onSubmit={submit} className="space-y-4">
+      {!sent ? <FieldGroup label="Email address">
+        <input type="email" aria-label="Email address" autoComplete="email" placeholder="you@example.com"
+          value={email} onChange={e => setEmail(e.target.value)} disabled={!!busy} className="input" required/>
+      </FieldGroup> : <>
+        <FieldGroup label="Email verification code">
+          <input aria-label="Email verification code" inputMode="numeric" autoComplete="one-time-code"
+            pattern="[0-9]{6}" maxLength={6} value={code} placeholder="000000" autoFocus
+            onChange={e => setCode(e.target.value.replace(/\D/g, ''))} className="input tracking-widest" required/>
+        </FieldGroup>
+        <div className="flex flex-wrap justify-between gap-2 text-xs font-medium">
+          <button type="button" disabled={!!busy || !!wait} className="disabled:opacity-60" onClick={send}>
+            {busy === 'send' ? 'Sending…' : wait ? 'Resend in ' + wait + 's' : 'Resend code'}
+          </button>
+          <button type="button" disabled={!!busy} onClick={() => {
+            setSent(false); setWait(0); setCode(''); setError('');
+          }}>Change email</button>
         </div>
-      )}
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <FieldGroup label="Full name">
-          <input placeholder="Priya Sharma" value={form.name}
-            onChange={e => setForm({ ...form, name: e.target.value })}
-            className="input" required />
+        {!reset && <FieldGroup label="Full name">
+          <input name="name" aria-label="Full name" autoComplete="name" maxLength={100} className="input" required/>
+        </FieldGroup>}
+        <FieldGroup label={reset ? 'New password' : 'Password'}>
+          <input name="password" aria-label={reset ? 'New password' : 'Password'} type="password" autoComplete="new-password"
+            minLength={12} placeholder="At least 12 characters" className="input" required/>
         </FieldGroup>
-        <FieldGroup label="Email address">
-          <input type="email" placeholder="you@example.com" value={form.email}
-            onChange={e => setForm({ ...form, email: e.target.value })}
-            className="input" required />
-        </FieldGroup>
-        <FieldGroup label="Password">
-          <input type="password" placeholder="Min. 8 characters" value={form.password}
-            onChange={e => setForm({ ...form, password: e.target.value })}
-            className="input" required />
-        </FieldGroup>
-        <button type="submit" disabled={loading} className="btn-primary w-full py-2.5 mt-1">
-          {loading ? 'Creating account…' : 'Create account'}
-        </button>
-      </form>
-      <p className="text-center text-xs mt-5" style={{ color: 'var(--text-muted)' }}>
-        Already have an account?{' '}
-        <Link to="/login" className="font-medium" style={{ color: 'var(--primary)' }}>Sign in</Link>
-      </p>
-    </AuthCard>
-  );
+        {reset && <FieldGroup label="Confirm new password">
+          <input name="confirm" aria-label="Confirm new password" type="password"
+            autoComplete="new-password" minLength={12} className="input" required/>
+        </FieldGroup>}
+      </>}
+      <button type="submit" disabled={!!busy} className="btn-primary w-full py-2.5">
+        {sent ? (busy === 'verify' ? 'Verifying…' : reset ? 'Reset password' : 'Verify and create account')
+          : (busy ? 'Sending…' : reset ? 'Send reset code' : 'Send verification code')}
+      </button>
+    </form>
+    <p className="text-center text-xs mt-5">{reset ? 'Remember your password?' : 'Already have an account?'}{' '}
+      <Link to="/login" className="font-medium" style={{ color: 'var(--primary)' }}>Sign in</Link>
+    </p>
+  </AuthCard>;
 }
 
 export default LoginPage;

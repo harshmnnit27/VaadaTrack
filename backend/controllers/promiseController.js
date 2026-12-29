@@ -1,3 +1,6 @@
+const { deadline, validDate } = require('../services/deadline');
+const discovery = require('../services/discovery');
+const { literal } = require('../middleware/security');
 const PromiseModel = require('../models/Promise');
 const Party = require('../models/Party');
 
@@ -6,6 +9,10 @@ const pickPromiseFields = (body = {}) => {
   const out = {};
   for (const key of allowed) {
     if (body[key] !== undefined) out[key] = body[key];
+  }
+  if (body.dueDate !== undefined) {
+    if (body.dueDate && !validDate(body.dueDate)) throw Object.assign(new Error('Enter a valid deadline.'), {status:400});
+    out.dueDate = body.dueDate || undefined;
   }
   return out;
 };
@@ -24,6 +31,11 @@ const getPromises = async (req, res) => {
   const limit = Math.min(100, Math.max(1, parseInt(req.query.limit, 10) || 20));
 
   const filter = {};
+  const reviewing = req.user?.role === 'admin' && req.query.review === 'pending';
+  if (reviewing) {
+    res.set('Cache-Control', 'private, no-store');
+    filter.recommendation = { $exists: true };
+  }
   if (party) filter.party = party;
   if (category) filter.category = category;
   if (status) filter.status = status;
@@ -33,25 +45,38 @@ const getPromises = async (req, res) => {
     if (!Number.isNaN(parsedYear)) filter.year = parsedYear;
   }
   if (search) filter.$or = [
-    { title: { $regex: search, $options: 'i' } },
-    { description: { $regex: search, $options: 'i' } }
+    { title: { $regex: literal(search), $options: 'i' } },
+    { description: { $regex: literal(search), $options: 'i' } }
   ];
 
-  const sortBy = SORT_MAP[sort] || SORT_MAP.newest;
+  const sortBy = Object.hasOwn(SORT_MAP, sort) ? SORT_MAP[sort] : SORT_MAP.newest;
 
   const [total, promises] = await Promise.all([
     PromiseModel.countDocuments(filter),
     PromiseModel.find(filter)
+      .select('party manifesto election year title description category status dueDate verifiedAt verificationScore tags upvotes downvotes createdAt updatedAt')
       .populate('party', 'name abbreviation color logo')
-      .sort(sortBy)
+      .sort({ ...sortBy, _id: -1 })
       .skip((page - 1) * limit)
       .limit(limit),
   ]);
 
-  res.json({ promises, total, page, pages: Math.ceil(total / limit) });
+  res.json({ promises: promises.map(p => ({ ...p.toObject(), deadline: deadline(p) })), total, page, pages: Math.ceil(total / limit) });
 };
 
-const EVIDENCE_TYPES = ['news', 'government_order', 'report', 'other'];
+const EVIDENCE_TYPES = ['news', 'government_order', 'report', 'other', 'scheme', 'budget', 'announcement', 'parliament'];
+
+const discoverEvidence = async (req, res) => {
+  const ids = req.body.ids;
+  if (!Array.isArray(ids) || !ids.length || ids.length > 50 ||
+      ids.some(id => typeof id !== 'string' || !/^[a-f0-9]{24}$/i.test(id))) {
+    return res.status(400).json({ message: 'Choose up to 50 promises.' });
+  }
+  const promises = await PromiseModel.find({ _id: { $in: ids } }).select('title description year evidence.url').lean();
+  const { rows, unavailable, checkedAt } = await discovery.library();
+  res.set('Cache-Control','no-store');
+  res.json({ unavailable, checkedAt, matches: Object.fromEntries(promises.map(p => [p._id, discovery.match(p, rows)])) });
+};
 
 const isValidHttpUrl = (value) => {
   if (!value) return true;
@@ -65,24 +90,33 @@ const isValidHttpUrl = (value) => {
 
 // GET /api/promises/:id
 const getPromiseById = async (req, res) => {
-  const promise = await PromiseModel.findById(req.params.id)
-    .populate('party', 'name abbreviation color logo')
-    .populate('evidence.submittedBy', 'name role')
-    .populate('evidence.reviewedBy', 'name')
-    .populate('statusHistory.changedBy', 'name role');
+  const isAdmin = req.user?.role === 'admin';
+  const query = PromiseModel.findById(req.params.id)
+    .select(isAdmin ? '-voters' : '-voters -recommendation')
+    .populate('party', 'name abbreviation color logo');
+  if (isAdmin) {
+    query.populate('evidence.submittedBy', 'name role')
+      .populate('evidence.reviewedBy', 'name')
+      .populate('statusHistory.changedBy', 'name role');
+  }
+  const promise = await query;
   if (!promise) return res.status(404).json({ message: 'Promise not found' });
 
+  res.set('Cache-Control', 'private, no-store');
   const obj = promise.toJSON();
-  const isAdmin = req.user?.role === 'admin';
+  obj.deadline = deadline(obj);
+  delete obj.voters;
   const userId = req.user?._id?.toString();
 
   if (!isAdmin) {
+    delete obj.recommendation;
     obj.evidence = (obj.evidence || []).filter((e) => {
       const modStatus = e.moderationStatus || 'approved';
       if (modStatus === 'approved') return true;
       const submitterId = e.submittedBy?._id?.toString() || e.submittedBy?.toString();
       return Boolean(userId && submitterId === userId);
-    });
+    }).map(({ submittedBy, reviewedBy, ...item }) => item);
+    obj.statusHistory = obj.statusHistory.map(({ changedBy, ...entry }) => entry);
   }
 
   obj.statusHistory = (obj.statusHistory || []).sort(
@@ -95,6 +129,14 @@ const getPromiseById = async (req, res) => {
 // POST /api/promises  (admin only)
 const createPromise = async (req, res) => {
   const fields = pickPromiseFields(req.body);
+  if (req.body.sourcePage !== undefined) {
+    const doc = await require('../models/Manifesto').findById(fields.manifesto).select('party year election pdfId rawText');
+    if (!require('../services/excerpts').matchesPage(doc, fields, req.body.sourcePage)) {
+      return res.status(400).json({ message: 'The excerpt does not match the selected manifesto page.' });
+    }
+    fields.sourcePage = req.body.sourcePage;
+    fields.status = 'Pending';
+  }
   const promise = await PromiseModel.create({
     ...fields,
     statusHistory: [{
@@ -119,9 +161,13 @@ const updatePromise = async (req, res) => {
   const reason = typeof req.body.reason === 'string' ? req.body.reason.trim() : '';
   const updates = pickPromiseFields(req.body);
 
+  const previousParty = existing.party;
   Object.assign(existing, updates);
+  if (['manifesto','party','election','year','description'].some(key => existing.isModified(key))) existing.sourcePage = undefined;
+  if (existing.isModified()) invalidateAnalysis(existing);
 
   if (updates.status && updates.status !== previousStatus) {
+    existing.verifiedAt = new Date();
     existing.statusHistory.push({
       from: previousStatus,
       to: updates.status,
@@ -134,6 +180,7 @@ const updatePromise = async (req, res) => {
 
   await existing.save();
   await updatePartyStats(existing.party);
+  if (!existing.party.equals(previousParty)) await updatePartyStats(previousParty);
   res.json(existing);
 };
 
@@ -143,6 +190,16 @@ const deletePromise = async (req, res) => {
   if (promise) await updatePartyStats(promise.party);
   res.json({ message: 'Promise deleted' });
 };
+
+// A recommendation and its published explanation depend on the exact evidence set.
+function invalidateAnalysis(promise) {
+  promise.verifiedAt = undefined;
+  promise.recommendation = undefined;
+  promise.aiAnalysis = undefined;
+  promise.checks = [];
+  promise.gaps = undefined;
+  promise.verificationScore = 0;
+}
 
 // POST /api/promises/:id/evidence  (authenticated users; admins auto-approve)
 const addEvidence = async (req, res) => {
@@ -162,6 +219,12 @@ const addEvidence = async (req, res) => {
   if (!promise) return res.status(404).json({ message: 'Promise not found' });
 
   const isAdmin = req.user.role === 'admin';
+  if (isAdmin && (typeof description !== 'string' || !description.trim())) {
+    return res.status(400).json({ message: 'Summarize the evidence before approving it.' });
+  }
+  if (url?.trim() && promise.evidence.some(item => item.url === url.trim())) {
+    return res.status(409).json({ message: 'This source is already attached to the promise.' });
+  }
   const evidenceItem = {
     title: title.trim(),
     url: url?.trim() || undefined,
@@ -170,12 +233,14 @@ const addEvidence = async (req, res) => {
     source: source?.trim() || '',
     type: type || 'news',
     moderationStatus: isAdmin ? 'approved' : 'pending',
+    contribution: isAdmin ? 'Admin' : 'Community',
     submittedBy: req.user._id,
     reviewedBy: isAdmin ? req.user._id : undefined,
     reviewedAt: isAdmin ? new Date() : undefined,
     createdAt: new Date(),
   };
 
+  if (isAdmin) invalidateAnalysis(promise);
   promise.evidence.push(evidenceItem);
   await promise.save();
 
@@ -225,6 +290,9 @@ const reviewEvidence = async (req, res) => {
   const item = promise.evidence.id(req.params.evidenceId);
   if (!item) return res.status(404).json({ message: 'Evidence item not found' });
 
+  if ((item.moderationStatus === 'approved') !== (moderationStatus === 'approved')) {
+    invalidateAnalysis(promise);
+  }
   item.moderationStatus = moderationStatus;
   item.reviewedBy = req.user._id;
   item.reviewedAt = new Date();
@@ -241,6 +309,7 @@ const deleteEvidence = async (req, res) => {
   const item = promise.evidence.id(req.params.evidenceId);
   if (!item) return res.status(404).json({ message: 'Evidence item not found' });
 
+  if (item.moderationStatus === 'approved') invalidateAnalysis(promise);
   item.deleteOne();
   await promise.save();
 
@@ -259,7 +328,7 @@ const votePromise = async (req, res) => {
   const promise = await PromiseModel.findOneAndUpdate(
     { _id: req.params.id, voters: { $ne: req.user._id } },
     { $inc: incField, $addToSet: { voters: req.user._id } },
-    { new: true }
+    { new: true, projection: { upvotes: 1, downvotes: 1 } }
   );
 
   if (!promise) {
@@ -268,52 +337,7 @@ const votePromise = async (req, res) => {
     return res.status(400).json({ message: 'Already voted' });
   }
 
-  // Only let community consensus adjust status when not yet AI-verified
-  const totalVotes = promise.upvotes + promise.downvotes;
-  let statusChanged = false;
-  if (totalVotes > 0 && (!promise.verificationScore || promise.verificationScore === 0)) {
-    const previousStatus = promise.status;
-    const fulfilledRatio = promise.upvotes / totalVotes;
-    let newStatus = 'Pending';
-
-    if (fulfilledRatio > 0.66) {
-      newStatus = 'Fulfilled';
-    } else if (fulfilledRatio > 0.50) {
-      newStatus = 'Partially Fulfilled';
-    }
-
-    if (newStatus === 'Pending') {
-      const currentYear = new Date().getFullYear();
-      if (currentYear - promise.year >= 5) {
-        newStatus = 'Broken';
-      }
-    }
-
-    if (newStatus !== previousStatus) {
-      promise.status = newStatus;
-      promise.statusHistory.push({
-        from: previousStatus,
-        to: newStatus,
-        source: 'community',
-        reason: `Updated from community votes (${promise.upvotes} up / ${promise.downvotes} down)`,
-        changedBy: req.user._id,
-        at: new Date(),
-      });
-      await promise.save();
-      statusChanged = true;
-    }
-  }
-
-  if (statusChanged) {
-    await updatePartyStats(promise.party);
-  }
-
-  res.json({
-    upvotes: promise.upvotes,
-    downvotes: promise.downvotes,
-    status: promise.status,
-    statusHistory: promise.statusHistory,
-  });
+  res.json({ upvotes: promise.upvotes, downvotes: promise.downvotes });
 };
 
 // GET /api/promises/stats/overview
@@ -354,6 +378,7 @@ async function updatePartyStats(partyId) {
 }
 
 module.exports = {
+  discoverEvidence,
   getPromises,
   getPromiseById,
   createPromise,

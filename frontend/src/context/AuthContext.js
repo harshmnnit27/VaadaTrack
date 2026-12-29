@@ -67,16 +67,26 @@ export const AuthProvider = ({ children }) => {
     return data;
   };
 
-  const register = async (name, email, password) => {
-    const { data } = await api.post('/auth/register', { name, email, password });
+  const requestCode = email => api.post('/auth/register/request-code', { email });
+
+  const register = async (name, email, password, code) => {
+    const { data } = await api.post('/auth/register', { name, email, password, code });
     setUser(data);
     localStorage.setItem('vaadatrack_user', JSON.stringify(data));
     api.defaults.headers.common['Authorization'] = `Bearer ${data.token}`;
     return data;
   };
 
+  const updateName = async name => {
+    const { data } = await api.patch('/account/profile', { name });
+    const updated = { ...user, name: data.name };
+    if (api.defaults.headers.common.Authorization !== 'Bearer ' + user.token) return;
+    localStorage.setItem('vaadatrack_user', JSON.stringify(updated));
+    setUser(updated);
+  };
+
   return (
-    <AuthContext.Provider value={{ user, login, register, logout, loading, isAdmin: user?.role === 'admin' }}>
+    <AuthContext.Provider value={{ user, login, requestCode, register, logout, updateName, loading, isAdmin: user?.role === 'admin' }}>
       {children}
     </AuthContext.Provider>
   );

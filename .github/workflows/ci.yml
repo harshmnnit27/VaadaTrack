@@ -22,13 +22,14 @@ jobs:
       - run: npm ci --omit=dev
       - name: Check backend JS syntax
         run: |
-          for file in server.js config/*.js middleware/*.js models/*.js controllers/*.js routes/*.js services/*.js workers/*.js; do
+          for file in server.js app.js config/*.js middleware/*.js models/*.js controllers/*.js routes/*.js services/*.js workers/*.js; do
             node --check "$file"
           done
+      - run: npm test
       - name: Verify route wiring
         env:
           GROQ_API_KEY: ci-placeholder
-        run: node -e "require('./routes/authRoutes'); require('./routes/partyRoutes'); require('./routes/promiseRoutes'); require('./routes/manifestoRoutes'); require('./routes/aiRoutes');"
+        run: node -e "require('./routes/accountRoutes'); require('./routes/authRoutes'); require('./routes/partyRoutes'); require('./routes/promiseRoutes'); require('./routes/manifestoRoutes'); require('./routes/aiRoutes');"
 
   frontend-build:
     runs-on: ubuntu-latest
@@ -43,4 +44,17 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
-      - run: CI=true npm run build
+      - run: CI=true npm test -- --watchAll=false --runInBand
+      - run: CI=true INLINE_RUNTIME_CHUNK=false GENERATE_SOURCEMAP=false npm run build
+
+  container-smoke:
+    runs-on: ubuntu-latest
+    needs: [backend-check, frontend-build]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test ops/check-site.test.mjs
+      - run: ./ops/smoke.sh

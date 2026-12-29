@@ -4,70 +4,39 @@ const Manifesto = require("../models/Manifesto");
 const PromiseModel = require("../models/Promise");
 const { updatePartyStats } = require("./promiseController");
 
-// POST /api/ai/chat
+const answers = require('../services/answers');
+
 const chat = async (req, res) => {
-  const { messages } = req.body;
-
-  if (!messages || !Array.isArray(messages)) {
-    return res.status(400).json({
-      message: "messages array required",
-    });
-  }
-
-  const response = await aiService.chatWithAI(messages);
-
-  res.json({ response });
+  const { messages } = await answers.prepare({ messages: req.body.messages });
+  const result = await aiService.complete(messages);
+  res.json({ response: result.choices[0].message.content });
 };
 
-// POST /api/ai/ask-manifesto
+const streamChat = async (req, res) => {
+  const controller = new AbortController();
+  res.on('close', () => controller.abort());
+  const { messages, sources } = await answers.prepare(req.body);
+  if (res.destroyed) return;
+  const stream = await aiService.complete(messages, true, controller.signal);
+  res.set({ 'Content-Type': 'application/x-ndjson', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no' });
+  const send = data => res.write(JSON.stringify(data) + '\n');
+  send({ sources });
+  try {
+    for await (const part of stream) {
+      const text = part.choices[0]?.delta?.content;
+      if (text) send({ text });
+    }
+    send({ done: true });
+  } catch {
+    if (!res.destroyed) send({ error: 'The answer was interrupted. Please retry.' });
+  } finally {
+    res.end();
+  }
+};
+
 const askManifesto = async (req, res) => {
-  const { manifestoId, query } = req.body;
-
-  if (!manifestoId || !query) {
-    return res.status(400).json({
-      message: "manifestoId and query required",
-    });
-  }
-
-  const manifesto = await Manifesto.findById(manifestoId).populate(
-    "party",
-    "name"
-  );
-
-  if (!manifesto) {
-    return res.status(404).json({
-      message: "Manifesto not found",
-    });
-  }
-
-  if (manifesto.status !== "indexed") {
-    return res.status(400).json({
-      message: "Manifesto not yet indexed. Try again later.",
-    });
-  }
-
-  const relevantChunks = await ragService.retrieveRelevantChunks(
-    query,
-    manifesto.chunks,
-    5
-  );
-
-  const answer = await aiService.answerFromContext(
-    query,
-    relevantChunks,
-    manifesto.party.name,
-    manifesto.election
-  );
-
-  res.json({
-    answer,
-    sources: relevantChunks.map((c) => ({
-      text: (c.text || "").slice(0, 450),
-      category: c.category || "Other",
-      chunkIndex: typeof c.chunkIndex === "number" ? c.chunkIndex : null,
-      score: typeof c.score === "number" ? Number(c.score.toFixed(4)) : 0,
-    }))
-  });
+  const { text, sources } = await answers.answer([req.body.manifestoId], req.body.query);
+  res.json({ answer: text, sources });
 };
 
 // POST /api/ai/extract-promises
@@ -91,12 +60,23 @@ const extractPromises = async (req, res) => {
     });
   }
 
+  if (req.body.method === 'excerpts') {
+    if (!manifesto.pdfId || manifesto.status !== 'indexed' || !manifesto.rawText || !manifesto.party) {
+      return res.status(400).json({ message: 'Choose an indexed PDF.' });
+    }
+    const existing = await PromiseModel.find({ party: manifesto.party._id, election: manifesto.election })
+      .select('description').lean();
+    const previews = require('../services/excerpts').candidates(manifesto, category, existing);
+    res.set('Cache-Control', 'no-store');
+    return res.json({ extracted: previews.length, promises: previews });
+  }
+
   const promises = await aiService.extractPromises(
     manifesto.rawText,
     category
   );
 
-  const existingPromises = await PromiseModel.find({ manifesto: manifestoId });
+  const existingPromises = await PromiseModel.find({ party: manifesto.party._id, election: manifesto.election, year: manifesto.year });
   const existingChunks = existingPromises.map(p => ({
     text: `${p.title} ${p.description}`,
     promiseId: p._id,
@@ -169,131 +149,103 @@ const analyzePromise = async (req, res) => {
     });
   }
 
+  // Keep an existing draft until a reviewer explicitly resolves it.
+  if (promise.recommendation) return res.json(promise.recommendation);
+
   // Only analyze approved (or legacy unmoderated) evidence
   const approvedEvidence = (promise.evidence || []).filter(
     (e) => !e.moderationStatus || e.moderationStatus === "approved"
   );
 
-  const evidenceTexts = approvedEvidence.map(
-    (e) => `${e.title}${e.source ? ` (${e.source})` : ""}: ${e.description || ""}${e.url ? ` [${e.url}]` : ""}`
-  );
+  if (!approvedEvidence.length) {
+    return res.status(422).json({ message: "Approve at least one evidence item before analysis." });
+  }
+
+  const evidenceTexts = approvedEvidence.map((e, index) => ({
+    source: index + 1, title: e.title, publisher: e.source, type: e.type, date: e.date, description: e.description,
+  }));
+  if (JSON.stringify(evidenceTexts).length > 48000) {
+    return res.status(422).json({ message: 'Evidence exceeds the analysis limit. Review manually.' });
+  }
 
   const analysis = await aiService.analyzePromiseFulfillment(
     promise,
     evidenceTexts
   );
 
-  const VALID_STATUSES = ["Fulfilled", "Partially Fulfilled", "Broken", "Pending"];
+  if (!PromiseModel.schema.path("status").enumValues.includes(analysis?.status) ||
+      !Number.isFinite(analysis.score) || analysis.score < 0 || analysis.score > 100 ||
+      typeof analysis.analysis !== "string" || !analysis.analysis.trim()) {
+    return res.status(502).json({ message: "Invalid AI recommendation. Try again." });
+  }
+
+  if (!Array.isArray(analysis.checks) || analysis.checks.length !== approvedEvidence.length ||
+      analysis.checks.some((c, i) => c?.source !== i + 1 ||
+        !['supports', 'contradicts', 'inconclusive'].includes(c.verdict) ||
+        typeof c.reason !== 'string' || !c.reason.trim()) || typeof analysis.gaps !== 'string') {
+    return res.status(502).json({ message: 'Incomplete evidence review. Try again.' });
+  }
+  const verdicts = new Set(analysis.checks.map(c => c.verdict));
+  if (analysis.status !== 'Pending' && (
+    (verdicts.has('supports') && verdicts.has('contradicts')) ||
+    !verdicts.has(analysis.status === 'Broken' ? 'contradicts' : 'supports'))) {
+    analysis.status = 'Pending';
+    analysis.analysis = 'The source checks do not establish a consistent outcome. Review the individual findings below.';
+    analysis.gaps = 'The evidence is conflicting or insufficient for a definitive decision. ' + analysis.gaps;
+  }
+  promise.recommendation = {
+    checks: analysis.checks.map((c, i) => ({
+      evidenceId: approvedEvidence[i]._id, verdict: c.verdict, reason: c.reason,
+    })),
+    gaps: analysis.gaps,
+    status: analysis.status,
+    score: analysis.score,
+    analysis: analysis.analysis.trim(),
+  };
+  await promise.save();
+  res.json(promise.recommendation);
+};
+
+const reviewRecommendation = async (req, res) => {
+  const { promiseId, recommendationId, decision } = req.body;
+  if (!promiseId || !recommendationId || !["approve", "reject"].includes(decision)) {
+    return res.status(400).json({ message: "Select a recommendation and approve or reject it." });
+  }
+  const promise = await PromiseModel.findById(promiseId);
+  if (!promise) return res.status(404).json({ message: "Promise not found" });
+  const draft = promise.recommendation;
+  if (!draft || draft.id !== recommendationId) {
+    return res.status(409).json({ message: "Recommendation expired. Reload the promise." });
+  }
+
   const previousStatus = promise.status;
-  const nextStatus = VALID_STATUSES.includes(analysis.status)
-    ? analysis.status
-    : previousStatus;
-
-  promise.status = nextStatus;
-  promise.verificationScore = Math.max(0, Math.min(100, Number(analysis.score) || 0));
-  promise.aiAnalysis = analysis.analysis;
-
-  if (nextStatus !== previousStatus) {
+  if (decision === "approve") {
+    promise.verifiedAt = new Date();
+    promise.status = draft.status;
+    promise.aiAnalysis = draft.analysis;
+    promise.checks = draft.checks.map(c => c.toObject());
+    promise.gaps = draft.gaps;
+    promise.verificationScore = draft.score;
     promise.statusHistory.push({
       from: previousStatus,
-      to: nextStatus,
-      source: "ai",
-      reason: `AI verification based on ${approvedEvidence.length} approved evidence item(s) (score: ${promise.verificationScore}%)`,
+      to: draft.status,
+      source: "admin",
+      reason: "Approved AI recommendation after reviewing evidence",
+      assessment: draft.analysis,
+      evidenceIds: draft.checks.map(check => check.evidenceId),
       changedBy: req.user._id,
-      at: new Date(),
     });
   }
-
+  promise.recommendation = undefined;
   await promise.save();
-  if (nextStatus !== previousStatus) {
-    await updatePartyStats(promise.party);
-  }
-
-  res.json({
-    status: nextStatus,
-    suggestedStatus: analysis.status,
-    analysis: analysis.analysis,
-    score: promise.verificationScore,
-    evidenceCount: approvedEvidence.length,
-    statusHistory: promise.statusHistory,
-  });
+  if (promise.status !== previousStatus) await updatePartyStats(promise.party);
+  res.json({ status: promise.status });
 };
 
-// POST /api/ai/compare-manifestos
 const compareManifestos = async (req, res) => {
-  try {
-    const { manifestoId1, manifestoId2, topic } = req.body;
-
-    if (!manifestoId1 || !manifestoId2 || !topic) {
-      return res.status(400).json({
-        message: "Both manifesto IDs and topic required",
-      });
-    }
-
-    const [m1, m2] = await Promise.all([
-      Manifesto.findById(manifestoId1).populate("party", "name"),
-      Manifesto.findById(manifestoId2).populate("party", "name"),
-    ]);
-
-    if (!m1 || !m2) {
-      return res.status(404).json({
-        message: "One or both manifestos not found",
-      });
-    }
-
-    const chunks1 = await ragService.retrieveRelevantChunks(
-      topic,
-      m1.chunks || [],
-      3
-    );
-
-    const chunks2 = await ragService.retrieveRelevantChunks(
-      topic,
-      m2.chunks || [],
-      3
-    );
-
-    const context1 = chunks1.map((c) => c.text).join("\n");
-    const context2 = chunks2.map((c) => c.text).join("\n");
-
-    const comparison = await aiService.chatWithAI([
-      {
-        role: "user",
-        content: `
-Compare how ${m1.party.name} and ${m2.party.name}
-address the topic "${topic}" based on their manifestos.
-
-${m1.party.name} manifesto excerpt:
-${context1 || "No relevant content found"}
-
-${m2.party.name} manifesto excerpt:
-${context2 || "No relevant content found"}
-
-Provide:
-1. Key similarities
-2. Key differences
-3. Which party places more emphasis on this topic
-
-Be factual, neutral and concise.
-`,
-      },
-    ]);
-
-    res.json({ comparison });
-  } catch (error) {
-    console.error("Compare Manifestos Error:", error);
-
-    res.status(500).json({
-      message: "Failed to compare manifestos",
-      error: error.message,
-    });
-  }
+  const { manifestoId1, manifestoId2, topic } = req.body;
+  const { text, sources } = await answers.answer([manifestoId1, manifestoId2], topic);
+  res.json({ comparison: text, sources });
 };
 
-module.exports = {
-  chat,
-  askManifesto,
-  extractPromises,
-  analyzePromise,
-  compareManifestos,
-};
+module.exports = { chat, streamChat, askManifesto, extractPromises, analyzePromise, reviewRecommendation, compareManifestos };

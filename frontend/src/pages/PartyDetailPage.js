@@ -34,10 +34,10 @@ export default function PartyDetailPage() {
 
   const stats = party.stats || {};
   const doughnutData = {
-    labels: ['Fulfilled', 'Partial', 'Pending', 'Broken'],
+    labels: ['Fulfilled', 'Partial', 'Pending', 'Broken', 'In Progress', 'Unverifiable'],
     datasets: [{
-      data: [stats.fulfilled || 0, stats.partial || 0, stats.pending || 0, stats.broken || 0],
-      backgroundColor: ['#10b981', '#f59e0b', '#9ca3af', '#ef4444'],
+      data: [stats.fulfilled || 0, stats.partial || 0, stats.pending || 0, stats.broken || 0, stats.inProgress || 0, stats.unverifiable || 0],
+      backgroundColor: ['#10b981', '#f59e0b', '#9ca3af', '#ef4444', '#3b82f6', '#a855f7'],
       borderWidth: 0,
     }]
   };
@@ -74,27 +74,31 @@ export default function PartyDetailPage() {
       <div className="card p-6 mb-6">
         <div className="flex items-start gap-4">
           <div
-            className="w-16 h-16 rounded-full flex items-center justify-center text-white font-bold text-lg flex-shrink-0"
+            className="min-w-[64px] px-2 h-16 rounded-full flex items-center justify-center text-white font-bold text-lg flex-shrink-0"
             style={{ backgroundColor: party.color || 'var(--primary)' }}
           >
             {party.abbreviation}
           </div>
           <div className="flex-1">
             <h1 className="text-2xl font-bold" style={{ color: 'var(--text)' }}>{party.name}</h1>
-            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{party.ideology} · {party.state} · Founded {party.founded}</p>
+            <p className="text-sm" style={{ color: 'var(--text-muted)' }}>{[party.ideology, party.states?.length ? party.states.join(', ') : party.state, party.founded && 'Founded ' + party.founded].filter(Boolean).join(' · ')}</p>
             <p className="text-sm mt-2" style={{ color: 'var(--text-soft)' }}>{party.description}</p>
           </div>
           <div className="text-right hidden sm:block">
-            <div className="text-3xl font-bold" style={{ color: 'var(--primary)' }}>{party.fulfillmentRate}%</div>
+            <div className="text-3xl font-bold" style={{ color: 'var(--primary)' }}>{stats.total ? party.fulfillmentRate + '%' : '—'}</div>
             <div className="text-xs" style={{ color: 'var(--text-muted)' }}>Fulfillment Rate</div>
           </div>
         </div>
 
+        {stats.total ? <>
+        <Link className="inline-block mt-4 font-semibold" style={{ color: 'var(--green)' }}
+          to={'/insights?party=' + id}>View election report card →</Link>
         {/* Progress bars */}
         <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
           <ProgressBar value={Math.round(((stats.fulfilled || 0) / (stats.total || 1)) * 100)} color="#10b981" label="Fulfilled" />
           <ProgressBar value={Math.round(((stats.broken || 0) / (stats.total || 1)) * 100)} color="#ef4444" label="Broken" />
         </div>
+        </> : <p className="mt-4">No promises tracked yet. <Link className="underline" to="/manifestos">Browse manifestos →</Link></p>}
       </div>
 
       {/* Tabs */}
@@ -114,7 +118,7 @@ export default function PartyDetailPage() {
         ))}
       </div>
 
-      {activeTab === 'overview' && (
+      {activeTab === 'overview' && stats.total > 0 && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="card p-4">
             <h3 className="font-semibold mb-3" style={{ color: 'var(--text)' }}>Promise Status</h3>
@@ -133,7 +137,7 @@ export default function PartyDetailPage() {
         <div>
           {/* Status filter */}
           <div className="flex gap-2 flex-wrap mb-4">
-            {['', 'Fulfilled', 'Partially Fulfilled', 'Pending', 'Broken'].map(s => (
+            {['', 'Fulfilled', 'Partially Fulfilled', 'Pending', 'Broken', 'In Progress', 'Unverifiable'].map(s => (
               <button key={s} onClick={() => setStatusFilter(s)}
                 className="px-3 py-1 rounded-full text-xs font-medium transition-colors border"
                 style={{

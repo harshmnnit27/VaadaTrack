@@ -6,7 +6,11 @@
     "dev": "concurrently \"npm run server\" \"npm run client\"",
     "server": "cd backend && npm run dev",
     "client": "cd frontend && npm start",
-    "install-all": "npm install && cd backend && npm install && cd ../frontend && npm install"
+    "install-all": "npm install && cd backend && npm install && cd ../frontend && npm install",
+    "check:production": "node backend/utils/preflight.js",
+    "check:site": "node ops/check-site.mjs",
+    "check:containers": "./ops/smoke.sh",
+    "check:live": "node ops/check-site.mjs https://vaada-track-ten.vercel.app https://vaadatrack.onrender.com"
   },
   "devDependencies": {
     "concurrently": "^8.2.0"

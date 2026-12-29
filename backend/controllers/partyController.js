@@ -1,10 +1,10 @@
 const Party = require('../models/Party');
-const Promise = require('../models/Promise');
+const PromiseModel = require('../models/Promise');
 
 // GET /api/parties
 const getParties = async (req, res) => {
   const { state } = req.query;
-  const filter = state ? { state } : {};
+  const filter = state ? { $or: [{ state }, { states: state }] } : {};
   const parties = await Party.find(filter).sort({ name: 1 });
   res.json(parties);
 };
@@ -15,6 +15,11 @@ const pickPartyFields = (body = {}) => {
   for (const key of allowed) {
     if (body[key] !== undefined) out[key] = body[key];
   }
+  if (typeof out.state === 'string') {
+    const states = out.state.split(',').map(s => s.trim()).filter(Boolean);
+    out.states = [...new Set(states.filter(s => s.toLowerCase() !== 'national'))];
+    out.state = out.states[0] || 'National';
+  }
   return out;
 };
 
@@ -24,11 +29,11 @@ const getPartyById = async (req, res) => {
   if (!party) return res.status(404).json({ message: 'Party not found' });
 
   const [statusCounts, categoryCounts] = await Promise.all([
-    Promise.aggregate([
+    PromiseModel.aggregate([
       { $match: { party: party._id } },
       { $group: { _id: '$status', count: { $sum: 1 } } },
     ]),
-    Promise.aggregate([
+    PromiseModel.aggregate([
       { $match: { party: party._id } },
       { $group: { _id: '$category', count: { $sum: 1 } } },
     ]),
@@ -41,6 +46,8 @@ const getPartyById = async (req, res) => {
     fulfilled: byStatus['Fulfilled'] || 0,
     partial: byStatus['Partially Fulfilled'] || 0,
     broken: byStatus['Broken'] || 0,
+    inProgress: byStatus['In Progress'] || 0,
+    unverifiable: byStatus['Unverifiable'] || 0,
     pending: byStatus['Pending'] || 0,
   };
 
@@ -79,7 +86,7 @@ const compareParties = async (req, res) => {
   const results = await Promise.all(ids.map(async (id) => {
     const party = await Party.findById(id);
     if (!party) return null;
-    const promises = await Promise.find({ party: id });
+    const promises = await PromiseModel.find({ party: id });
     return {
       party,
       stats: {

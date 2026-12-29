@@ -27,7 +27,7 @@ const createRateLimiter = ({ windowMs, max, message = 'Too many requests, please
 
   return (req, res, next) => {
     const now = Date.now();
-    const key = req.ip || req.headers['x-forwarded-for']?.split(',')[0]?.trim() || 'unknown';
+    const key = req.ip || 'unknown';
     let entry = hits.get(key);
 
     if (!entry || entry.resetAt <= now) {
@@ -51,4 +51,6 @@ const createRateLimiter = ({ windowMs, max, message = 'Too many requests, please
   };
 };
 
-module.exports = { securityHeaders, createRateLimiter };
+const literal = value => value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+module.exports = { securityHeaders, createRateLimiter, literal };

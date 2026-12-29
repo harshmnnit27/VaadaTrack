@@ -25,7 +25,7 @@ async function reindex() {
       continue;
     }
 
-    const chunks = ragService.chunkText(m.rawText);
+    const chunks = m.pdfId ? ragService.chunkPages(m.rawText) : ragService.chunkText(m.rawText);
     const embeddedChunks = await ragService.embedChunks(chunks);
 
     await Manifesto.findByIdAndUpdate(m._id, {

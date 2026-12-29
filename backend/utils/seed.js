@@ -9,12 +9,19 @@ const User = require('../models/User');
 
 const MONGODB_URI = process.env.MONGODB_URI || 'mongodb://localhost:27017/vaadatrack';
 
-const parties = [
+const sampleParties = [
   { name: 'Bharatiya Janata Party', abbreviation: 'BJP', founded: 1980, ideology: 'Hindu nationalism, Conservatism', color: '#FF6B00', state: 'National', description: 'Centre-right political party, currently ruling at national level.' },
   { name: 'Indian National Congress', abbreviation: 'INC', founded: 1885, ideology: 'Liberalism, Social democracy', color: '#00A651', state: 'National', description: 'One of the two major political parties of India, historically dominant.' },
   { name: 'Aam Aadmi Party', abbreviation: 'AAP', founded: 2012, ideology: 'Anti-corruption, Social liberalism', color: '#00AEEF', state: 'National', description: 'Centre political party founded by social activist Arvind Kejriwal.' },
   { name: 'Samajwadi Party', abbreviation: 'SP', founded: 1992, ideology: 'Socialism, Secularism', color: '#E31E24', state: 'Uttar Pradesh', description: 'Regional party based primarily in Uttar Pradesh.' },
-  { name: 'Bahujan Samaj Party', abbreviation: 'BSP', founded: 1984, ideology: 'Ambedkarism, Social justice', color: '#0070C0', state: 'Uttar Pradesh', description: 'Party focused on rights of Dalits and other marginalized communities.' },
+  { name: 'Bahujan Samaj Party', abbreviation: 'BSP', founded: 1984, ideology: 'Ambedkarism, Social justice', color: '#0070C0', state: 'National', description: 'Party focused on rights of Dalits and other marginalized communities.' },
+];
+
+// Keep sample indices used by the fixtures and add the rest of the directory.
+const directory = require('../data/parties');
+const parties = [
+  ...sampleParties.map(p => ({ ...p, ...directory.find(d => d.abbreviation === p.abbreviation) })),
+  ...directory.filter(d => !sampleParties.some(p => d.abbreviation === p.abbreviation)),
 ];
 
 const samplePromises = [

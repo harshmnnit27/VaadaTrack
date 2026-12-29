@@ -12,6 +12,8 @@ RUN npm ci --omit=dev
 # Copy the rest of the application code
 COPY --chown=node:node . .
 
+RUN mkdir -p /app/models-cache && chown node:node /app/models-cache
+ENV MODEL_CACHE=/app/models-cache
 USER node
 
 # Set default port
@@ -19,4 +21,4 @@ ENV PORT=8000
 EXPOSE 8000
 
 # Start the application
-CMD ["npm", "start"]
+CMD ["node", "server.js"]

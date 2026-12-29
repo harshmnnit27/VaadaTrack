@@ -4,3 +4,6 @@ npm-debug.log
 .env
 Dockerfile
 .dockerignore
+.env.*
+*.log
+.DS_Store

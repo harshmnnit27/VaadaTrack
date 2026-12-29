@@ -6,25 +6,25 @@ module.exports = {
     extend: {
       colors: {
         primary: {
-          DEFAULT: '#1e3a5f',
-          light: '#2d5282',
-          dark: '#162d4a',
-          50: '#eef3f9',
-          100: '#d6e3f0',
+          DEFAULT: '#31582c',
+          light: '#49743b',
+          dark: '#203f22',
+          50: '#eaf0d8',
+          100: '#d8e4bf',
         },
         accent: {
-          DEFAULT: '#f97316',
+          DEFAULT: '#bc491e',
           light: '#fb923c',
           dark: '#ea580c',
         },
         surface: {
-          DEFAULT: '#fafafa',
-          card: '#ffffff',
-          muted: '#f4f4f5',
+          DEFAULT: '#faf6eb',
+          card: '#fffdf6',
+          muted: '#f3eddb',
         },
         border: {
-          DEFAULT: '#e4e4e7',
-          dark: '#d1d5db',
+          DEFAULT: '#dfd5bb',
+          dark: '#caba9b',
         },
       },
       fontFamily: {
@@ -47,4 +47,4 @@ module.exports = {
   plugins: [
     require('@tailwindcss/typography'),
   ],
-};
+};

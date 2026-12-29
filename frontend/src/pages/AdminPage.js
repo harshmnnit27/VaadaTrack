@@ -1,58 +1,102 @@
+import { Deadline, useDiscovery, FeedStatus } from '../components/promise/Verification';
 import React, { useState, useEffect } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { partyAPI, promiseAPI, aiAPI, manifestoAPI } from '../services/api';
+import api, { partyAPI, promiseAPI, aiAPI, manifestoAPI } from '../services/api';
 import { LoadingSpinner, StatusBadge, CategoryBadge } from '../components/common';
-import ReactMarkdown from 'react-markdown';
 
-const TABS = ['parties', 'promises', 'evidence', 'extract-ai', 'analyze-ai'];
+const tabs = {
+  overview: 'Overview', operations: 'Monitoring', parties: 'Parties', promises: 'Promises', evidence: 'Evidence',
+  'extract-ai': 'Extract promises', 'analyze-ai': 'Analyze AI',
+};
+
+function Monitoring() {
+  const [stats, setStats] = useState(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let active = true;
+    const load = async () => {
+      try {
+        const { data } = await api.get('/metrics');
+        if (active) { setStats(data); setFailed(false); }
+      } catch {
+        if (active) setFailed(true);
+      }
+    };
+    load();
+    const timer = setInterval(load, 30000);
+    return () => { active = false; clearInterval(timer); };
+  }, []);
+  if (failed) return <p role="alert">Monitoring unavailable. Retrying in 30 seconds.</p>;
+  if (!stats) return <LoadingSpinner />;
+  return <section>
+    <h2 className="text-xl mb-2">API activity</h2>
+    <p>Current server process since startup · Refreshes every 30 seconds</p>
+    <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 mt-5">
+      {Object.entries({
+        'Uptime (minutes)': Math.floor(stats.uptime / 60), 'Memory (MB)': stats.rssMB,
+        'Completed requests': stats.requests, 'Server errors': stats.errors,
+        'Rate limited': stats.limited, 'Public cache hits': stats.hits,
+        'Public cache misses': stats.misses, 'Indexing jobs outstanding': stats.indexing.pending,
+        'Indexing failures': stats.indexing.failed,
+      }).map(([label, value]) => <div key={label} className="card p-5">
+        <dt>{label}</dt><dd className="text-3xl font-semibold mt-2">{value}</dd>
+      </div>)}
+    </dl>
+  </section>;
+}
+
+function Overview({ open }) {
+  const [counts, setCounts] = useState({});
+  useEffect(() => {
+    let active = true;
+    const load = (key, request, read) => request.then(({ data }) => read(data))
+      .catch(() => 'Unavailable')
+      .then(value => { if (active) setCounts(prev => ({ ...prev, [key]: value })); });
+    load('evidence', promiseAPI.getPendingEvidence(), d => d.length);
+    load('analyze-ai', promiseAPI.getAll({ review: 'pending', limit: 1 }), d => d.total);
+    load('promises', promiseAPI.getStats(), d => d.total);
+    load('parties', partyAPI.getAll(), d => d.length);
+    return () => { active = false; };
+  }, []);
+  return <>
+    <h2 className="text-xl mb-4">Review queue</h2>
+    <div className="vt-queue">
+      {Object.entries({ evidence: 'Evidence awaiting review', 'analyze-ai': 'Private AI drafts',
+        promises: 'Published promises', parties: 'Political parties' }).map(([key, label]) =>
+        <button key={key} onClick={() => open(key)}>
+          {label} <span className="float-right">→</span><strong>{counts[key] ?? '…'}</strong>
+        </button>)}
+    </div>
+    <div className="vt-tools">
+      <Link to="/manifestos">Upload manifesto <span>↗</span></Link>
+      <button onClick={() => open('extract-ai')}>Extract promises →</button>
+    </div>
+  </>;
+}
 
 export default function AdminPage() {
-  const { user, isAdmin, loading } = useAuth();
-  const navigate = useNavigate();
-  const [activeTab, setActiveTab] = useState(() => localStorage.getItem('vt_admin_tab') || 'parties');
-
-  useEffect(() => {
-    localStorage.setItem('vt_admin_tab', activeTab);
-  }, [activeTab]);
-
-  useEffect(() => {
-    if (loading) return;
-    if (!user) navigate('/login');
-    else if (!isAdmin) navigate('/');
-  }, [user, isAdmin, loading, navigate]);
-
+  const [activeTab, setActiveTab] = useState('overview');
+  const [queue, setQueue] = useState(false);
+  const { loading, isAdmin } = useAuth();
   if (loading || !isAdmin) return null;
 
   return (
-    <div className="max-w-7xl mx-auto px-4 py-8">
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold mb-1" style={{ color: 'var(--text)' }}>⚙️ Admin Panel</h1>
-        <p className="text-sm" style={{ color: 'var(--text-muted)' }}>Manage parties, promises, and AI operations</p>
-      </div>
-
-      {/* Tabs */}
-      <div className="flex gap-1 border-b mb-6" style={{ borderColor: 'var(--border)' }}>
-        {TABS.map(t => (
-          <button key={t} onClick={() => setActiveTab(t)}
-            className={`px-4 py-2 text-sm font-medium capitalize transition-colors border-b-2 -mb-px`}
-            style={{
-              borderColor: activeTab === t ? 'var(--primary)' : 'transparent',
-              color: activeTab === t ? 'var(--primary)' : 'var(--text-muted)'
-            }}
-            onMouseEnter={e => { if (activeTab !== t) e.currentTarget.style.color = 'var(--text)'; }}
-            onMouseLeave={e => { if (activeTab !== t) e.currentTarget.style.color = 'var(--text-muted)'; }}
-          >
-            {t.replace('-', ' ')}
-          </button>
-        ))}
-      </div>
-
+    <div className="vt-wrap vt-admin">
+      <p className="vt-kicker">Administration</p>
+      <h1>Dashboard</h1>
+      <nav aria-label="Dashboard sections">
+        {Object.entries(tabs).map(([key, label]) =>
+          <button key={key} aria-pressed={activeTab === key}
+            onClick={() => { setQueue(false); setActiveTab(key); }}>{label}</button>)}
+      </nav>
+      {activeTab === 'operations' && <Monitoring />}
+      {activeTab === 'overview' && <Overview open={key => { setQueue(true); setActiveTab(key); }} />}
       {activeTab === 'parties' && <ManageParties />}
       {activeTab === 'promises' && <ManagePromises />}
       {activeTab === 'evidence' && <ModerateEvidence />}
       {activeTab === 'extract-ai' && <ExtractPromises />}
-      {activeTab === 'analyze-ai' && <AnalyzePromises />}
+      {activeTab === 'analyze-ai' && <AnalyzePromises key={String(queue)} queue={queue} />}
     </div>
   );
 }
@@ -85,7 +129,7 @@ function ManageParties() {
 
   const handleEdit = (p) => {
     setEditId(p._id);
-    setForm({ name: p.name, abbreviation: p.abbreviation, founded: p.founded || '', ideology: p.ideology || '', color: p.color || '#1e3a5f', state: p.state || 'National', description: p.description || '' });
+    setForm({ name: p.name, abbreviation: p.abbreviation, founded: p.founded || '', ideology: p.ideology || '', color: p.color || '#1e3a5f', state: p.states?.length ? p.states.join(', ') : p.state || 'National', description: p.description || '' });
   };
 
   const handleDelete = async (id) => {
@@ -105,7 +149,7 @@ function ManageParties() {
             { key: 'abbreviation', placeholder: 'Abbreviation (BJP, INC)*' },
             { key: 'founded', placeholder: 'Founded Year' },
             { key: 'ideology', placeholder: 'Ideology' },
-            { key: 'state', placeholder: 'State (or National)' },
+            { key: 'state', placeholder: 'National or comma-separated states' },
           ].map(f => (
             <input key={f.key} placeholder={f.placeholder} value={form[f.key]}
               onChange={e => setForm({ ...form, [f.key]: e.target.value })}
@@ -130,7 +174,7 @@ function ManageParties() {
 
       {/* List */}
       {loading ? <LoadingSpinner /> : (
-        <div className="card overflow-hidden">
+        <div className="card overflow-x-auto">
           <table className="w-full text-sm">
             <thead style={{ backgroundColor: 'var(--bg-muted)', borderBottom: '1px solid var(--border)' }}>
               <tr>
@@ -149,7 +193,7 @@ function ManageParties() {
                     </div>
                   </td>
                   <td className="px-4 py-3" style={{ color: 'var(--text-muted)' }}>{p.abbreviation}</td>
-                  <td className="px-4 py-3" style={{ color: 'var(--text-muted)' }}>{p.state}</td>
+                  <td className="px-4 py-3" style={{ color: 'var(--text-muted)' }}>{p.states?.length ? p.states.join(', ') : p.state}</td>
                   <td className="px-4 py-3" style={{ color: 'var(--text-muted)' }}>{p.totalPromises || 0}</td>
                   <td className="px-4 py-3">
                     <div className="flex gap-2">
@@ -176,7 +220,7 @@ function ManagePromises() {
   const [saving, setSaving] = useState(false);
 
   const CATEGORIES = ['Agriculture', 'Economy', 'Defence', 'Education', 'Health', 'Infrastructure', 'Employment', 'Environment', 'Social Welfare', 'Taxation', 'Governance', 'Technology', 'Other'];
-  const STATUSES = ['Fulfilled', 'Partially Fulfilled', 'Pending', 'Broken'];
+  const STATUSES = ['Fulfilled', 'Partially Fulfilled', 'Pending', 'Broken', 'In Progress', 'Unverifiable'];
 
   const load = () => {
     setLoading(true);
@@ -254,7 +298,7 @@ function ManagePromises() {
               <div className="flex items-center gap-2 flex-shrink-0">
                 <select value={p.status} onChange={e => handleStatusChange(p._id, e.target.value)}
                   className="text-xs rounded px-2 py-1 focus:outline-none" style={{ backgroundColor: 'var(--bg-card)', color: 'var(--text)', border: '1px solid var(--border)' }}>
-                  {['Fulfilled', 'Partially Fulfilled', 'Pending', 'Broken'].map(s => <option key={s}>{s}</option>)}
+                  {['Fulfilled', 'Partially Fulfilled', 'Pending', 'Broken', 'In Progress', 'Unverifiable'].map(s => <option key={s}>{s}</option>)}
                 </select>
                 <button onClick={() => handleDelete(p._id)} className="text-xs text-red-500 hover:underline">Del</button>
               </div>
@@ -386,6 +430,7 @@ function ExtractPromises() {
     return saved ? JSON.parse(saved) : [];
   });
   const [savingStatus, setSavingStatus] = useState({});
+  const [previewLimit, setPreviewLimit] = useState(20);
 
   useEffect(() => {
     localStorage.setItem('vt_ai_promises', JSON.stringify(pendingPromises));
@@ -403,21 +448,25 @@ function ExtractPromises() {
     manifestoAPI.getAll().then(r => setManifestos(r.data.filter(m => m.status === 'indexed'))).catch(() => {});
   }, []);
 
-  const handle = async () => {
+  const handle = async method => {
     if (!selectedId) return alert('Select a manifesto');
-    setLoading(true); setPendingPromises([]); setSavingStatus({});
+    setPreviewLimit(20); setLoading(true); setPendingPromises([]); setSavingStatus({});
     try {
-      const { data } = await aiAPI.extractPromises(selectedId, category || undefined);
+      const { data } = await aiAPI.extractPromises(selectedId, category || undefined, method);
+      if (!data.promises?.length) alert('No new candidates found. Check the original PDF or try another category.');
       setPendingPromises(data.promises || []);
     } catch (e) { alert('Error: ' + (e.response?.data?.message || e.message)); }
     finally { setLoading(false); }
   };
 
-  const handleAdd = async (promise, index) => {
+  const editDraft = (index, changes) => setPendingPromises(prev =>
+    prev.map((item, i) => i === index ? { ...item, ...changes } : item));
+
+  const handleAdd = async (promise) => {
     setSavingStatus(prev => ({...prev, [promise.title]: 'saving'}));
     try {
       await promiseAPI.create(promise);
-      setPendingPromises(prev => prev.filter((_, i) => i !== index));
+      setPendingPromises(prev => prev.filter(item => item !== promise));
     } catch (e) {
       alert('Error adding promise: ' + (e.response?.data?.message || e.message));
       setSavingStatus(prev => ({...prev, [promise.title]: 'error'}));
@@ -432,7 +481,7 @@ function ExtractPromises() {
     <div className="max-w-2xl">
       <div className="card p-5">
         <h2 className="font-semibold mb-4" style={{ color: 'var(--text)' }}>🤖 AI: Extract Promises from Manifesto</h2>
-        <p className="text-sm mb-4" style={{ color: 'var(--text-muted)' }}>Select an indexed manifesto and let AI automatically extract promises for you to review and approve.</p>
+        <p className="text-sm mb-4" style={{ color: 'var(--text-muted)' }}>Choose an indexed PDF for exact excerpts or use AI suggestions. Check each pledge and category against the source before publishing.</p>
 
         <div className="space-y-3 mb-4">
           <select value={selectedId} onChange={e => setSelectedId(e.target.value)} className="select">
@@ -445,7 +494,8 @@ function ExtractPromises() {
           </select>
         </div>
 
-        <button onClick={handle} disabled={loading || !selectedId} className="btn-primary disabled:opacity-60 flex items-center gap-2">
+        <button type="button" disabled={loading || !selectedId} className="btn-secondary mb-3" onClick={() => handle('excerpts')}>Preview exact PDF excerpts</button>
+        <button onClick={() => handle('ai')} disabled={loading || !selectedId} className="btn-primary disabled:opacity-60 flex items-center gap-2">
           {loading ? <><LoadingSpinner size="sm" /> Extracting...</> : '🤖 Extract Promises (Preview)'}
         </button>
       </div>
@@ -458,21 +508,30 @@ function ExtractPromises() {
           </div>
           
           <div className="space-y-3">
-            {pendingPromises.map((p, index) => (
-              <div key={p.title} className={`card p-4 border ${p.isDuplicate ? 'border-red-200 bg-red-50/30' : 'border-yellow-200 bg-yellow-50/30'}`}>
+            {pendingPromises.slice(0, previewLimit).map((p, index) => (
+              <div key={p.description + index} className={`card p-4 border ${p.isDuplicate ? 'border-red-200 bg-red-50/30' : 'border-yellow-200 bg-yellow-50/30'}`}>
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex-1">
                     <div className="flex items-center gap-2 mb-1">
-                      <h4 className="font-medium text-gray-900 text-sm">{p.title}</h4>
+                      {p.sourcePage ? <input className="input" aria-label="Promise title" value={p.title}
+                        disabled={savingStatus[p.title] === 'saving'}
+                        onChange={e => editDraft(index, { title: e.target.value })}/> :
+                        <h4 className="font-medium text-sm">{p.title}</h4>}
                       {p.isDuplicate && (
                         <span className="bg-red-100 text-red-800 text-[10px] uppercase font-bold px-1.5 py-0.5 rounded">
                           Duplicate
                         </span>
                       )}
                     </div>
-                    <p className="text-gray-700 text-sm mb-2">{p.description}</p>
+                    <p className="text-sm mb-2">{p.description}</p>
+                    {p.sourcePage && <a className="underline" href={`${process.env.REACT_APP_API_URL || '/api'}/manifestos/${p.manifesto}/pdf#page=${p.sourcePage}`} target="_blank" rel="noreferrer">Check original PDF · page {p.sourcePage} ↗</a>}
                     <div className="flex items-center gap-2">
-                      <CategoryBadge category={p.category} />
+                      {p.sourcePage ? <select className="select" aria-label="Promise category" value={p.category}
+                        disabled={savingStatus[p.title] === 'saving'}
+                        onChange={e => editDraft(index, {category:e.target.value})}>
+                        {['Agriculture','Economy','Defence','Education','Health','Infrastructure','Employment','Environment',
+                          'Social Welfare','Taxation','Foreign Policy','Governance','Technology','Other'].map(c => <option key={c}>{c}</option>)}
+                      </select> : <CategoryBadge category={p.category} />}
                       <span className="text-xs text-gray-500">{p.partyAbbreviation} · {p.election}</span>
                     </div>
                     {p.isDuplicate && (
@@ -483,10 +542,10 @@ function ExtractPromises() {
                   </div>
                   <div className="flex flex-col gap-2 flex-shrink-0">
                     <button 
-                      onClick={() => handleAdd(p, index)} 
-                      disabled={savingStatus[p.title] === 'saving' || p.isDuplicate}
+                      onClick={() => handleAdd(p)}
+                      disabled={!p.title.trim() || savingStatus[p.title] === 'saving' || p.isDuplicate}
                       className="text-xs bg-green-600 hover:bg-green-700 text-white px-3 py-1.5 rounded font-medium disabled:opacity-50 transition-colors">
-                      {savingStatus[p.title] === 'saving' ? 'Adding...' : p.isDuplicate ? 'Already in DB' : 'Add to DB'}
+                      {savingStatus[p.title] === 'saving' ? 'Adding...' : p.isDuplicate ? 'Already in DB' : 'Approve and publish'}
                     </button>
                     <button 
                       onClick={() => handleDiscard(index)}
@@ -499,6 +558,8 @@ function ExtractPromises() {
               </div>
             ))}
           </div>
+          {previewLimit < pendingPromises.length &&
+            <button className="btn-secondary mt-4" onClick={() => setPreviewLimit(n => n + 20)}>Show more candidates</button>}
         </div>
       )}
     </div>
@@ -506,58 +567,82 @@ function ExtractPromises() {
 }
 
 /* ── AI: Bulk Analyze Promises ── */
-function AnalyzePromises() {
+function AnalyzePromises({ queue }) {
   const [promises, setPromises] = useState([]);
   const [loading, setLoading] = useState(true);
   const [analyzing, setAnalyzing] = useState({});
-  const [results, setResults] = useState({});
+  const [pending, setPending] = useState(queue);
+  const discovery = useDiscovery(pending ? [] : promises.map(p => p._id));
+  const [page, setPage] = useState(1);
+  const [pages, setPages] = useState(0);
+  const [error, setError] = useState('');
+  const navigate = useNavigate();
 
   useEffect(() => {
-    promiseAPI.getAll({ limit: 30 }).then(r => setPromises(r.data.promises || [])).finally(() => setLoading(false));
-  }, []);
+    let active = true;
+    setLoading(true);
+    setError('');
+    promiseAPI.getAll({ page, limit: 30, review: pending ? 'pending' : undefined })
+      .then(({ data }) => {
+        if (!active) return;
+        setPromises(data.promises);
+        setPages(data.pages);
+      })
+      .catch(() => { if (active) setError('Unable to load promises.'); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [page, pending]);
 
   const analyze = async (id) => {
     setAnalyzing(prev => ({ ...prev, [id]: true }));
     try {
-      const { data } = await aiAPI.analyzePromise(id);
-      setResults(prev => ({ ...prev, [id]: data }));
-      setPromises(prev => prev.map(p => p._id === id ? { ...p, status: data.status, aiAnalysis: data.analysis } : p));
+      await aiAPI.analyzePromise(id);
+      navigate('/promises/' + id);
     } catch (e) {
-      setResults(prev => ({ ...prev, [id]: { error: e.message } }));
+      alert(e.response?.data?.message || e.message);
     } finally {
       setAnalyzing(prev => ({ ...prev, [id]: false }));
     }
   };
 
   return (
-    <div>
-      <div className="rounded-lg p-4 mb-5 text-sm border" style={{ backgroundColor: 'rgba(59,130,246,0.1)', borderColor: 'rgba(59,130,246,0.2)', color: 'var(--text-soft)' }}>
-        <strong style={{ color: 'var(--primary)' }}>AI Promise Analyzer</strong> — Click "Analyze" on any promise to let AI determine fulfillment status based on the evidence attached. Add evidence URLs first for best results.
-      </div>
-
-      {loading ? <LoadingSpinner /> : (
-        <div className="space-y-3">
+    <div className="space-y-3">
+      <p className="text-sm">AI recommendations use approved evidence. Review the draft on the promise page before publishing.</p>
+      <label className="flex items-center gap-2">
+        <input type="checkbox" checked={pending} onChange={e => { setPage(1); setPending(e.target.checked); }} />
+        Awaiting review only
+      </label>
+      {!pending && promises.length > 0 && <FeedStatus data={discovery}/>}
+      {loading ? <LoadingSpinner /> : error ? <p role="alert">{error}</p> : (
+        <>
+          {!promises.length && <p>{pending ? 'No drafts awaiting review.' : 'No promises found.'}</p>}
           {promises.map(p => (
-            <div key={p._id} className="card p-4">
-              <div className="flex items-start justify-between gap-3">
-                <div className="flex-1">
-                  <p className="font-medium text-sm" style={{ color: 'var(--text)' }}>{p.title}</p>
-                  <p className="text-xs mt-0.5" style={{ color: 'var(--text-muted)' }}>{p.party?.abbreviation} · {p.election} · <StatusBadge status={p.status} /></p>
-                  {results[p._id] && !results[p._id].error && (
-                    <div className="mt-2 rounded p-3 prose prose-sm dark:prose-invert max-w-none" style={{ backgroundColor: 'var(--bg-muted)', color: 'var(--text-soft)' }}>
-                      <ReactMarkdown>{results[p._id].analysis}</ReactMarkdown>
-                    </div>
-                  )}
-                  {results[p._id]?.error && <p className="text-xs text-red-500 mt-1">{results[p._id].error}</p>}
-                </div>
-                <button onClick={() => analyze(p._id)} disabled={analyzing[p._id]}
-                  className="text-xs btn-primary flex-shrink-0 disabled:opacity-60 flex items-center gap-1">
-                  {analyzing[p._id] ? <><LoadingSpinner size="sm" /> ...</> : '🤖 Analyze'}
-                </button>
+            <div key={p._id} className="card p-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex-1">
+                <Link className="font-medium text-sm hover:underline" to={'/promises/' + p._id}>{p.title}</Link>
+                <div className="text-xs mt-1">{p.party?.abbreviation} · {p.election} · <StatusBadge status={p.status} /></div>
               </div>
+              <div>
+                <Deadline deadline={p.deadline}/>
+                {!pending && <Link className="underline text-xs" to={'/promises/' + p._id + '#research'}>
+                  Review sources {discovery && '(' + (discovery.matches[p._id]?.length || 0) + ')'}
+                </Link>}
+              </div>
+              {pending ? <Link className="btn-primary"  to={'/promises/' + p._id}>Review draft</Link> : (
+                <button className="btn-primary" disabled={analyzing[p._id]} onClick={() => analyze(p._id)}>
+                  {analyzing[p._id] ? 'Analyzing…' : 'Analyze'}
+                </button>
+              )}
             </div>
           ))}
-        </div>
+          {pages > 1 && (
+            <div className="flex items-center gap-4">
+              <button disabled={page === 1} onClick={() => setPage(page - 1)}>Previous</button>
+              <span>{page} / {pages}</span>
+              <button disabled={page >= pages} onClick={() => setPage(page + 1)}>Next</button>
+            </div>
+          )}
+        </>
       )}
     </div>
   );

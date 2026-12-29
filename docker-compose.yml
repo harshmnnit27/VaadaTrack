@@ -1,29 +1,49 @@
 services:
   backend:
-    build:
-      context: ./backend
-    container_name: vaadatrack_backend
-    ports:
-      - "8000:8000"
+    build: ./backend
     environment:
-      - NODE_ENV=production
+      NODE_ENV: production
+      PORT: "8000"
+      BIND_HOST: "0.0.0.0"
+      TRUST_PROXY_HOPS: "1"
     env_file:
-      - ./backend/.env
+      - ${BACKEND_ENV_FILE:-./backend/.env}
+    volumes:
+      - models:/app/models-cache
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://localhost:8000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
-      interval: 30s
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8000/api/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
       timeout: 5s
-      retries: 3
-      start_period: 20s
+      retries: 4
+      start_period: 15s
+    stop_grace_period: 50s
     restart: unless-stopped
 
   frontend:
-    build:
-      context: ./frontend
-    container_name: vaadatrack_frontend
+    build: ./frontend
     ports:
-      - "3000:80"
+      - "127.0.0.1:${WEB_PORT:-3000}:8080"
     depends_on:
       backend:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/api/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 4
     restart: unless-stopped
+
+
+  # Optional daily worker. The API remains available during long OCR jobs.
+  source-sync:
+    profiles: ["sources"]
+    build: ./backend
+    env_file:
+      - ${BACKEND_ENV_FILE:-./backend/.env}
+    volumes:
+      - models:/app/models-cache
+    command: ["sh", "-c", "while true; do node utils/syncSources.js --apply --refresh || echo 'Source sync incomplete'; sleep 86400; done"]
+    restart: unless-stopped
+
+volumes:
+  models:

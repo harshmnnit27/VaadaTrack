@@ -3,3 +3,8 @@ npm-debug.log
 .env
 Dockerfile
 .dockerignore
+.env.*
+*.log
+tests
+test_*.js
+.DS_Store

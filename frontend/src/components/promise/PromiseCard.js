@@ -1,3 +1,5 @@
+import { Deadline } from './Verification';
+import { verificationDate } from '../common/provenance';
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { StatusBadge, CategoryBadge } from '../common';
@@ -34,6 +36,8 @@ export default function PromiseCard({ promise }) {
         <span className="text-xs" style={{ color: 'var(--text-faint)' }}>{promise.election}</span>
       </div>
 
+      <p className="text-xs mt-3" style={{ color: 'var(--text-muted)' }}>{verificationDate(promise.verifiedAt)}</p>
+      <Deadline deadline={promise.deadline}/>
       {/* AI confidence */}
       {promise.verificationScore > 0 && (
         <div className="mt-3 pt-3 flex items-center gap-1.5" style={{ borderTop: '1px solid var(--border)' }}>

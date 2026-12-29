@@ -1,4 +1,5 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import { useReading } from '../context/reading';
+import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { promiseAPI, partyAPI } from '../services/api';
 import PromiseCard from '../components/promise/PromiseCard';
@@ -9,7 +10,7 @@ const CATEGORIES = [
   'Infrastructure', 'Employment', 'Environment', 'Social Welfare',
   'Taxation', 'Foreign Policy', 'Governance', 'Technology', 'Other',
 ];
-const STATUSES = ['Fulfilled', 'Partially Fulfilled', 'Broken', 'Pending'];
+const STATUSES = ['Fulfilled', 'Partially Fulfilled', 'Broken', 'Pending', 'In Progress', 'Unverifiable'];
 const YEARS = ['2024', '2023', '2022', '2021', '2020', '2019', '2014'];
 const SORT_OPTIONS = [
   { value: 'newest', label: 'Newest First' },
@@ -24,6 +25,7 @@ const escapeCsv = (val) => {
 };
 
 export default function PromisesPage() {
+  const { t, lite } = useReading();
   const [searchParams, setSearchParams] = useSearchParams();
   const [promises, setPromises] = useState([]);
   const [parties, setParties] = useState([]);
@@ -41,6 +43,12 @@ export default function PromisesPage() {
     sort: searchParams.get('sort') || 'newest',
     search: searchParams.get('search') || '',
   }));
+
+  const [previousLite, setPreviousLite] = useState(lite);
+  if (previousLite !== lite) {
+    setPreviousLite(lite);
+    setPage(1);
+  }
 
   // Debounce search input without resetting page on initial mount
   useEffect(() => {
@@ -65,22 +73,24 @@ export default function PromisesPage() {
     setSearchParams(next, { replace: true });
   }, [filters, page, setSearchParams]);
 
-  const fetchPromises = useCallback(async () => {
+  useEffect(() => {
+    let active = true;
     setLoading(true);
-    try {
-      const params = {
-        page,
-        limit: 18,
-        ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v)),
-      };
-      const { data } = await promiseAPI.getAll(params);
+    const params = {
+      page,
+      limit: lite ? 6 : 18,
+      ...Object.fromEntries(Object.entries(filters).filter(([, v]) => v)),
+    };
+    promiseAPI.getAll(params).then(({data}) => {
+      if (!active) return;
       setPromises(data.promises || []);
       setTotal(data.total || 0);
-    } catch (e) { console.error(e); }
-    finally { setLoading(false); }
-  }, [page, filters]);
+    }).catch(console.error).finally(() => {
+      if (active) setLoading(false);
+    });
+    return () => { active = false; };
+  }, [page, filters, lite]);
 
-  useEffect(() => { fetchPromises(); }, [fetchPromises]);
   useEffect(() => { partyAPI.getAll().then(r => setParties(r.data)).catch(() => {}); }, []);
 
   const setFilter = (key, value) => { setFilters(f => ({ ...f, [key]: value })); setPage(1); };
@@ -136,13 +146,13 @@ export default function PromisesPage() {
     }
   };
 
-  const totalPages = Math.ceil(total / 18);
+  const totalPages = Math.ceil(total / (lite ? 6 : 18));
 
   return (
     <div className="max-w-7xl mx-auto px-5 sm:px-6 py-9" style={{ minHeight: '80vh' }}>
       <div className="flex items-start justify-between gap-4 flex-wrap mb-7">
         <div className="page-header mb-0">
-          <h1>Election Promises</h1>
+          <h1>{t('Election Promises')}</h1>
           <p>{total > 0 ? `${total} promises tracked` : loading ? 'Loading…' : 'No matching promises'}</p>
         </div>
         <div className="flex items-center gap-2">
@@ -170,21 +180,21 @@ export default function PromisesPage() {
               fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>
             </svg>
-            <input type="text" placeholder="Search promises…" value={searchInput}
+            <input type="text" placeholder={t('Search promises') + '…'} value={searchInput}
               onChange={e => setSearchInput(e.target.value)}
               className="input pl-9" />
           </div>
           <select value={filters.party} onChange={e => setFilter('party', e.target.value)} className="select">
-            <option value="">All Parties</option>
+            <option value="">{t('All Parties')}</option>
             {parties.map(p => <option key={p._id} value={p._id}>{p.abbreviation} — {p.name}</option>)}
           </select>
           <select value={filters.category} onChange={e => setFilter('category', e.target.value)} className="select">
-            <option value="">All Categories</option>
-            {CATEGORIES.map(c => <option key={c}>{c}</option>)}
+            <option value="">{t('All Categories')}</option>
+            {CATEGORIES.map(c => <option key={c} value={c}>{t(c)}</option>)}
           </select>
           <select value={filters.status} onChange={e => setFilter('status', e.target.value)} className="select">
-            <option value="">All Statuses</option>
-            {STATUSES.map(s => <option key={s}>{s}</option>)}
+            <option value="">{t('All Statuses')}</option>
+            {STATUSES.map(s => <option key={s} value={s}>{t(s)}</option>)}
           </select>
           <div className="grid grid-cols-2 gap-2">
             <select value={filters.year} onChange={e => setFilter('year', e.target.value)} className="select">

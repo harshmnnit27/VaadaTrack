@@ -76,7 +76,7 @@ const chunkText = (text, chunkSize = 100, overlap = 20) => {
   for (let i = 0; i < words.length; i += (chunkSize - overlap)) {
     const chunkWords = words.slice(i, i + chunkSize);
     const chunkText = chunkWords.join(' ').trim();
-    if (chunkText.length > 80) {
+    if (chunkText && (i === 0 || chunkWords.length > overlap)) {
       chunks.push({
         text: chunkText,
         chunkIndex: chunks.length,
@@ -87,6 +87,16 @@ const chunkText = (text, chunkSize = 100, overlap = 20) => {
 
   return chunks;
 };
+
+function chunkPages(rawText) {
+  const chunks = [];
+  rawText.split('\f').forEach((text, index) => {
+    for (const chunk of chunkText(text)) {
+      chunks.push({ ...chunk, page: index + 1, chunkIndex: chunks.length });
+    }
+  });
+  return chunks;
+}
 
 const detectCategory = (text) => {
   const lower = text.toLowerCase();
@@ -114,7 +124,11 @@ const detectCategory = (text) => {
 // Generate neural embeddings for an array of chunks using the Worker Thread
 const embedChunks = async (chunks) => {
   if (!chunks.length) return [];
-  return callWorker('EMBED_CHUNKS', chunks);
+  const results = [];
+  for (let i = 0; i < chunks.length; i += 32) {
+    results.push(...await callWorker('EMBED_CHUNKS', chunks.slice(i, i + 32)));
+  }
+  return results;
 };
 
 // Calculate cosine similarity between two dense vectors
@@ -129,21 +143,24 @@ const cosineSimilarity = (a, b) => {
 };
 
 // Retrieve relevant chunks by sending the query to the worker
-const retrieveRelevantChunks = async (query, chunks, topK = 5) => {
+const retrieveRelevantChunks = async (query, chunks, topK = 5, keywords = '') => {
   if (!chunks || chunks.length === 0) return [];
 
   const qVec = await callWorker('EMBED_QUERY', query);
 
+  // Supplement English MiniLM similarity with native-script keyword overlap.
+  const terms = [...new Set(keywords.normalize().match(/[\p{L}\p{M}]{3,}/gu) || [])].slice(0, 6);
   return chunks
     .map(c => {
       const plainChunk = c.toObject ? c.toObject() : c;
-      return { 
-        ...plainChunk, 
-        score: cosineSimilarity(qVec, plainChunk.embedding || []) 
-      };
+      const similarity = cosineSimilarity(qVec, plainChunk.embedding || []);
+      if (!terms.length) return { ...plainChunk, score: similarity };
+      const text = plainChunk.text.normalize();
+      const overlap = terms.filter(term => text.includes(term)).length / terms.length;
+      return { ...plainChunk, score: 0.4 * similarity + 0.6 * overlap };
     })
     .sort((a, b) => b.score - a.score)
     .slice(0, topK);
 };
 
-module.exports = { chunkText, embedChunks, retrieveRelevantChunks, detectCategory };
+module.exports = { chunkPages, chunkText, embedChunks, retrieveRelevantChunks, detectCategory };

@@ -1,3 +1,4 @@
+import { Brand } from './Navbar';
 import React from 'react';
 import { Link } from 'react-router-dom';
 
@@ -22,17 +23,7 @@ export default function Footer() {
 
           {/* Brand */}
           <div>
-            <Link to="/" className="inline-flex items-center gap-2 mb-3">
-              <div className="w-6 h-6 rounded-md flex items-center justify-center flex-shrink-0"
-                style={{ backgroundColor: 'var(--primary)' }}>
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="white"
-                  strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                  <path d="M9 12l2 2 4-4"/>
-                  <path d="M21 12c0 4.97-4.03 9-9 9S3 16.97 3 12 7.03 3 12 3s9 4.03 9 9z"/>
-                </svg>
-              </div>
-              <span className="font-bold text-sm" style={{ color: 'var(--text)' }}>VaadaTrack</span>
-            </Link>
+            <Brand />
             <p className="text-xs leading-relaxed max-w-[220px]" style={{ color: 'var(--text-muted)' }}>
               Hold political parties accountable. Track election promises, verify fulfillment, demand transparency.
             </p>

@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500;600;700&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -9,21 +8,21 @@
    Dark-mode overrides via .dark on <html>
 ───────────────────────────────────────────────────────── */
 :root {
-  --bg:          #fafafa;
-  --bg-card:     #ffffff;
-  --bg-muted:    #f4f4f5;
-  --border:      #e4e4e7;
-  --border-dark: #d1d5db;
+  --bg:          #faf6eb;
+  --bg-card:     #fffdf6;
+  --bg-muted:    #f3eddb;
+  --border:      #dfd5bb;
+  --border-dark: #caba9b;
 
-  --text:        #111827;
-  --text-soft:   #374151;
-  --text-muted:  #6b7280;
-  --text-faint:  #9ca3af;
+  --text:        #203523;
+  --text-soft:   #424b36;
+  --text-muted:  #69664f;
+  --text-faint:  #80765f;
 
-  --primary:     #1e3a5f;
-  --primary-50:  #eef3f9;
-  --primary-100: #d6e3f0;
-  --accent:      #f97316;
+  --primary:     #31582c;
+  --primary-50:  #eaf0d8;
+  --primary-100: #d8e4bf;
+  --accent:      #bc491e;
 
   --nav-bg:      rgba(255,255,255,0.90);
   --nav-border:  rgba(0,0,0,0.07);
@@ -31,27 +30,27 @@
   --shadow-hover: 0 4px 12px rgba(0,0,0,0.08), 0 2px 4px rgba(0,0,0,0.04);
 }
 
-/* Cape Town dam levels-inspired dark palette
-   bg #07101D, panels #0f1d2e, borders rgba(200,225,255,0.09) */
+/* Dark palette
+   bg #141e16, panels #1e2c20, borders rgba(233,223,185,0.09) */
 .dark {
-  --bg:          #07101D;
-  --bg-card:     #0f1d2e;
-  --bg-muted:    #111f31;
-  --border:      rgba(200,225,255,0.09);
-  --border-dark: rgba(200,225,255,0.16);
+  --bg:          #141e16;
+  --bg-card:     #1e2c20;
+  --bg-muted:    #263627;
+  --border:      rgba(233,223,185,0.09);
+  --border-dark: rgba(233,223,185,0.16);
 
-  --text:        #dde8f5;
-  --text-soft:   #b8cde3;
-  --text-muted:  #7a95b0;
-  --text-faint:  #4e6b87;
+  --text:        #fff3d7;
+  --text-soft:   #e2e0c7;
+  --text-muted:  #babba1;
+  --text-faint:  #a3a889;
 
-  --primary:     #4a8fd4;
-  --primary-50:  rgba(74,143,212,0.10);
-  --primary-100: rgba(74,143,212,0.18);
+  --primary:     #b1d794;
+  --primary-50:  rgba(161,194,113,0.10);
+  --primary-100: rgba(161,194,113,0.18);
   --accent:      #faa73f;
 
-  --nav-bg:      rgba(7,16,29,0.88);
-  --nav-border:  rgba(200,225,255,0.07);
+  --nav-bg:      rgba(20,30,22,0.88);
+  --nav-border:  rgba(233,223,185,0.07);
   --shadow-card: 0 1px 3px rgba(0,0,0,0.4),  0 1px 2px rgba(0,0,0,0.3);
   --shadow-hover: 0 4px 16px rgba(0,0,0,0.55), 0 2px 4px rgba(0,0,0,0.4);
 }
@@ -95,12 +94,12 @@
   .btn-primary {
     @apply inline-flex items-center justify-center gap-1.5
            px-4 py-2 rounded-lg text-sm font-medium
-           bg-gray-900 text-white
-           hover:bg-gray-800 active:bg-gray-950
-           dark:bg-[#dde8f5] dark:text-[#07101D]
+           bg-primary text-white
+           hover:bg-primary-dark active:bg-primary-dark
+           dark:bg-[#fff3d7] dark:text-[#141e16]
            dark:hover:bg-white
            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-900 focus-visible:ring-offset-2
-           dark:focus-visible:ring-[#dde8f5]
+           dark:focus-visible:ring-[#fff3d7]
            transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed;
   }
 
@@ -109,8 +108,8 @@
            px-4 py-2 rounded-lg text-sm font-medium
            bg-white text-gray-800 border
            hover:bg-gray-50
-           dark:bg-transparent dark:text-[#b8cde3] dark:border-[rgba(200,225,255,0.12)]
-           dark:hover:bg-[rgba(200,225,255,0.06)] dark:hover:border-[rgba(200,225,255,0.22)]
+           dark:bg-transparent dark:text-[#e2e0c7] dark:border-[rgba(233,223,185,0.12)]
+           dark:hover:bg-[rgba(233,223,185,0.06)] dark:hover:border-[rgba(233,223,185,0.22)]
            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300
            transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed;
     border-color: var(--border);
@@ -120,7 +119,7 @@
     @apply inline-flex items-center justify-center gap-1.5
            px-3 py-1.5 rounded-lg text-sm font-medium
            text-gray-600 hover:text-gray-900 hover:bg-gray-100
-           dark:text-[#7a95b0] dark:hover:text-[#dde8f5] dark:hover:bg-[rgba(200,225,255,0.07)]
+           dark:text-[#babba1] dark:hover:text-[#fff3d7] dark:hover:bg-[rgba(233,223,185,0.07)]
            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300
            transition-all duration-150;
   }
@@ -193,9 +192,9 @@
 ───────────────────────────────────────────────────────── */
 ::-webkit-scrollbar { width: 5px; height: 5px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 99px; }
-.dark ::-webkit-scrollbar-thumb { background: rgba(200,225,255,0.15); }
-::-webkit-scrollbar-thumb:hover { background: #9ca3af; }
+::-webkit-scrollbar-thumb { background: #caba9b; border-radius: 99px; }
+.dark ::-webkit-scrollbar-thumb { background: rgba(233,223,185,0.15); }
+::-webkit-scrollbar-thumb:hover { background: #80765f; }
 
 /* ─────────────────────────────────────────────────────────
    Animations

@@ -1,100 +1,92 @@
-import React, { useState, useEffect } from 'react';
+import { useReading } from '../context/reading';
+import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { partyAPI } from '../services/api';
 import PartyCard from '../components/party/PartyCard';
-import { LoadingSpinner, EmptyState } from '../components/common';
+import { LoadingSpinner } from '../components/common';
+
+function jurisdictions(party) {
+  if (party.states?.length) return party.states;
+  return party.state && party.state !== 'National' ? [party.state] : [];
+}
+
+const searchable = text => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 
 export default function PartiesPage() {
-  const [parties, setParties] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [filter, setFilter] = useState('all');
-
+  const { t, lang } = useReading();
+  const [parties, setParties] = useState(null);
+  const [params, setParams] = useSearchParams();
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
-    setLoading(true);
+    let active = true;
+    partyAPI.getAll().then(({ data }) => {
+      if (active) setParties(data);
+    }).catch(() => { if (active) setParties(false); });
+    return () => { active = false; };
+  }, [attempt]);
 
-    partyAPI
-      .getAll(filter !== 'all' ? { state: filter } : {})
-      .then((response) => {
-        // Ensure array
-        const data = Array.isArray(response.data)
-          ? response.data
-          : response.data?.data || [];
-        setParties(data);
-      })
-      .catch((error) => {
-        console.error('PARTIES API ERROR:', error);
-        setParties([]);
-      })
-      .finally(() => {
-        setLoading(false);
-      });
-  }, [filter]);
+  if (parties === null) return <div className="py-20 flex justify-center"><LoadingSpinner /></div>;
+  if (!parties) return <p className="vt-wrap py-10" role="alert">Could not load parties.{' '}
+    <button className="underline" onClick={() => { setParties(null); setAttempt(n => n + 1); }}>Retry</button></p>;
 
-  const filters = [
-    'all',
-    'National',
-    'Uttar Pradesh',
-    'Delhi',
-    'Maharashtra',
-  ];
+  const query = params.get('q') || '';
+  const state = params.get('state') || '';
+  const type = state ? 'state' : params.get('type') || 'all';
+  const states = [...new Set(parties.flatMap(jurisdictions))].sort();
+  const national = parties.filter(p => !jurisdictions(p).length);
+  const regional = parties.filter(p => jurisdictions(p).length);
+  const tabs = [['all', 'All parties', parties.length], ['national', 'National', national.length],
+    ['state', 'State parties', regional.length]];
+  function change(key, value) {
+    const next = new URLSearchParams(params);
+    if (key === 'type') next.delete('state');
+    if (key === 'state') next.set('type', 'state');
+    if (value) next.set(key, value);
+    else next.delete(key);
+    setParams(next, { replace: key === 'q' });
+  }
 
-  return (
-    <div className="max-w-7xl mx-auto px-4 py-8">
-      {/* Header */}
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold mb-1" style={{ color: 'var(--text)' }}>
-          Political Parties
-        </h1>
-        <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
-          Explore parties and their promise fulfillment track record
-        </p>
+  function section(title, list) {
+    const rows = list.filter(p => (!state || jurisdictions(p).includes(state)) &&
+      [p.name, p.abbreviation, ...jurisdictions(p)].some(value => searchable(value).includes(searchable(query))));
+    return rows.length ? <section className="my-8">
+      <h2 className="text-xl mb-4">{t(title)} · {rows.length}</h2>
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+        {rows.map(p => <PartyCard key={p._id} party={p}/>)}
       </div>
+    </section> : null;
+  }
 
-      {/* Filters */}
-      <div className="flex gap-2 flex-wrap mb-6">
-        {filters.map((f) => (
-          <button
-            key={f}
-            onClick={() => setFilter(f)}
-            className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors border`}
-            style={{
-              backgroundColor: filter === f ? 'var(--primary)' : 'var(--bg-card)',
-              color: filter === f ? '#fff' : 'var(--text-soft)',
-              borderColor: filter === f ? 'var(--primary)' : 'var(--border)'
-            }}
-            onMouseEnter={e => { if (filter !== f) e.currentTarget.style.borderColor = 'var(--primary)'; }}
-            onMouseLeave={e => { if (filter !== f) e.currentTarget.style.borderColor = 'var(--border)'; }}
-          >
-            {f === 'all' ? 'All Parties' : f}
-          </button>
-        ))}
+  const nationalList = type !== 'state' && section('National parties', national);
+  const stateList = type !== 'national' && section(state || 'State parties', regional);
+  return <div className="vt-wrap py-10">
+    <p className="vt-kicker">India · Party directory</p>
+    <h1 className="my-4 text-4xl" style={{ fontFamily: 'Georgia, serif', color: 'var(--ink)' }}>{t('Political parties')}</h1>
+    <p className="mb-6" style={{ color: 'var(--text-muted)' }}>
+      Browse {parties.length} parties across {states.length} states and union territories. Each party appears once.
+    </p>
+    <div className="card p-4 space-y-4">
+      <div className="flex flex-wrap gap-3">
+        <input type="search" className="input flex-1 min-w-[200px]" aria-label="Search parties"
+          placeholder={lang === 'en' ? 'Search by party, abbreviation or state' : t('Search parties')} value={query} onChange={e => change('q', e.target.value)}/>
+        <select className="select sm:max-w-xs" aria-label="State or union territory" value={state}
+          onChange={e => change('state', e.target.value)}>
+          <option value="">All states and union territories</option>
+          {states.map(name => <option key={name}>{name}</option>)}
+        </select>
       </div>
-
-      {/* Debug Info */}
-      <div className="mb-4 text-sm" style={{ color: 'var(--text-faint)' }}>
-        Parties Loaded: {parties.length}
+      <div className="flex flex-wrap gap-2 items-center">
+        {tabs.map(([key, label, count]) => <button key={key} aria-pressed={type === key}
+          className={type === key ? 'vt-action' : 'rounded-lg border px-4 py-2'}
+          onClick={() => change('type', key)}>{t(label)} · {count}</button>)}
+        {(query || type !== 'all') && <button className="ml-auto underline" onClick={() => setParams({})}>{t('Reset')}</button>}
       </div>
-
-      {/* Content */}
-      {loading ? (
-        <div className="flex justify-center py-20">
-          <LoadingSpinner size="lg" />
-        </div>
-      ) : parties.length === 0 ? (
-        <EmptyState
-          icon="🏛️"
-          title="No parties found"
-          description="No parties have been added yet."
-        />
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {parties.map((party) => (
-            <PartyCard
-              key={party._id || party.id}
-              party={party}
-            />
-          ))}
-        </div>
-      )}
     </div>
-  );
+    {nationalList}{stateList}
+    {!nationalList && !stateList && <p role="status" className="py-10 text-center">No parties match these filters.</p>}
+    <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+      Directory snapshot from election notifications and reports. For current recognition and merger orders, see the{' '}
+      <a className="underline" href="https://www.eci.gov.in/list-of-political-parties/" target="_blank" rel="noreferrer">Election Commission of India</a>.
+    </p>
+  </div>;
 }

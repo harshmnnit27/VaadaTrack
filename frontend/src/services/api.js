@@ -19,6 +19,14 @@ api.interceptors.response.use(
   }
 );
 
+export const accountAPI = {
+  get: () => api.get('/account'),
+  set: (kind, id, enabled) => api.request({
+    url: '/account/' + kind + '/' + id, method: enabled ? 'put' : 'delete',
+  }),
+  read: through => api.patch('/account/notifications', { through }),
+};
+
 // Party APIs
 export const partyAPI = {
   getAll: (params) => api.get('/parties', { params }),
@@ -31,7 +39,8 @@ export const partyAPI = {
 
 // Promise APIs
 export const promiseAPI = {
-  getAll: (params) => api.get('/promises', { params }),
+  discover: ids => api.post('/promises/discover', {ids}),
+  getAll: (params, signal) => api.get('/promises', { params, signal }),
   getById: (id) => api.get(`/promises/${id}`),
   getStats: () => api.get('/promises/stats/overview'),
   create: (data) => api.post('/promises', data),
@@ -50,9 +59,11 @@ export const promiseAPI = {
 export const manifestoAPI = {
   getAll: (params) => api.get('/manifestos', { params }),
   getById: (id) => api.get(`/manifestos/${id}`),
+  sansad: () => api.get('/manifestos/sansad'),
+  importSansad: data => api.post('/manifestos/sansad', data),
   uploadPDF: (formData) => api.post('/manifestos/upload', formData, { headers: { 'Content-Type': 'multipart/form-data' } }),
   addText: (data) => api.post('/manifestos/text', data),
-  reindex: (id) => api.post(`/manifestos/${id}/reindex`),
+  reindex: (id, ocrLanguage) => api.post(`/manifestos/${id}/reindex`, { ocrLanguage }),
   delete: (id) => api.delete(`/manifestos/${id}`),
 };
 
@@ -60,7 +71,9 @@ export const manifestoAPI = {
 export const aiAPI = {
   chat: (messages) => api.post('/ai/chat', { messages }),
   askManifesto: (manifestoId, query) => api.post('/ai/ask-manifesto', { manifestoId, query }),
-  extractPromises: (manifestoId, category) => api.post('/ai/extract-promises', { manifestoId, category }),
+  extractPromises: (manifestoId, category, method) => api.post('/ai/extract-promises', { manifestoId, category, method }),
+  reviewRecommendation: (promiseId, recommendationId, decision) =>
+    api.post('/ai/review-recommendation', { promiseId, recommendationId, decision }),
   analyzePromise: (promiseId) => api.post('/ai/analyze-promise', { promiseId }),
   compareManifestos: (manifestoId1, manifestoId2, topic) => api.post('/ai/compare-manifestos', { manifestoId1, manifestoId2, topic }),
 };
