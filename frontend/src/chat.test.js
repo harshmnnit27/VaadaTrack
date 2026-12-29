@@ -4,6 +4,7 @@ import { TextDecoder, TextEncoder } from 'util';
 import ChatPage from './pages/ChatPage';
 import { streamAnswer } from './services/chatStream';
 
+jest.mock('remark-gfm', () => () => {});
 jest.mock('react-markdown', () => ({ children }) => children, { virtual: true });
 jest.mock('./context/AuthContext', () => ({ useAuth: () => ({ user: null }) }));
 jest.mock('./services/api', () => ({

@@ -1,5 +1,5 @@
-:root { --ink:#203f26; --green:#31582c; --sky:#f9ebca; }
-.dark { --ink:#fff3d7; --green:#b9da93; --sky:#293721; }
+:root { --ink:#102c49; --green:#116753; --sky:#ffebce; }
+.dark { --ink:#f8fafc; --green:#76dec0; --sky:#243b54; }
 .vt-wrap { width:min(1180px,92%); margin:auto; }
 .vt-header { position:sticky; top:0; z-index:40; background:var(--bg-card); border-bottom:1px solid var(--border); }
 .vt-bar,.vt-brand,.vt-bar nav,.vt-heading,.vt-row,.vt-copy form,.vt-summary a,.vt-tools a { display:flex; align-items:center; }
@@ -11,8 +11,8 @@
 .vt-bar nav .active { box-shadow:0 3px var(--green); }
 .vt-bar nav a:not(.vt-action) { padding:11px 0; }
 .vt-bar .vt-login,.vt-bar button.vt-action { margin-left:auto; }
-.vt-action { color:white; font-weight:600; border-radius:8px; padding:11px 20px; background:#31582c; }
-.vt-action:hover,.vt-bar nav a.vt-action:hover { color:white; background:#1f4023; }
+.vt-action { color:white; font-weight:600; border-radius:8px; padding:11px 20px; background:#116753; }
+.vt-action:hover,.vt-bar nav a.vt-action:hover { color:white; background:#094f42; }
 .vt-icon,.vt-menu { display:grid; place-items:center; width:38px; height:38px; border:1px solid var(--border); border-radius:50%; }
 .vt-menu { display:none; font-size:21px; }
 .vt-hero { background:var(--sky); overflow:hidden; }
@@ -52,7 +52,7 @@
 .vt-admin nav { display:flex; flex-wrap:wrap; gap:6px; padding:8px 0 20px; margin-bottom:30px; border-bottom:1px solid var(--border); }
 .vt-admin nav button { padding:10px 16px; border-radius:8px; font-weight:600; }
 .vt-admin nav button:hover { background:var(--bg-muted); }
-.vt-admin nav button[aria-pressed=true] { background:#31582c; color:white; }
+.vt-admin nav button[aria-pressed=true] { background:#116753; color:white; }
 .vt-queue { grid-template-columns:repeat(2,1fr); }
 .vt-queue button { text-align:left; padding:24px; font-weight:600; color:var(--green); }
 .vt-queue strong { margin-top:12px; }
@@ -90,9 +90,9 @@ footer .vt-brand { margin-bottom:14px; }
 }
 
 /* Letterpress headings and a woven border along the fields */
-:root { --clay:#aa401c; --straw:#e7ad48; }
-.dark { --clay:#ffac72; --straw:#ca8c3b; }
-.vt-header { border-top:4px solid #31582c; }
+:root { --clay:#b84b0a; --straw:#e7ad48; }
+.dark { --clay:#ffae62; --straw:#ca8c3b; }
+.vt-header::before { content:""; display:block; height:4px; background:linear-gradient(90deg,#ef882a 0 33.33%,#fafafa 33.33% 66.66%,#138060 66.66%); }
 .vt-brand, main h1, main h2, .vt-summary strong, .insights-banner strong {
   font-family:Georgia,'Times New Roman',serif;
   font-weight:700;
@@ -115,7 +115,7 @@ footer .vt-brand { margin-bottom:14px; }
 .vt-summary,.vt-panel,.vt-tools>*,.vt-home .insights-banner { border-radius:9px; }
 .vt-heading { background:var(--bg-muted); }
 .vt-heading h2 { font-size:23px; }
-.vt-home .insights-banner { background:#29492e; color:#fff3d7; }
+.vt-home .insights-banner { background:#123453; color:#f8fafc; }
 .vt-home .insights-banner strong { color:#fffaf0; font-size:23px; }
 .vt-home .insights-banner b { color:#ffce77; }
 .vt-summary strong { font-variant-numeric:lining-nums; }
@@ -131,8 +131,8 @@ footer .vt-brand { margin-bottom:14px; }
 .reading-toggle { min-height:38px; padding:4px 10px; font-weight:700; white-space:nowrap; border:1px solid var(--border-dark); border-radius:18px; color:var(--green); }
 .reading-panel { position:absolute; right:4%; top:calc(100% + 5px); width:min(92vw,21rem); max-height:76vh; overflow:auto; background:var(--bg-card); box-shadow:0 12px 35px #182e2330; }
 .reading-panel button { padding:.5rem; border-radius:6px; border:1px solid var(--border-dark); flex:1; }
-.reading-panel button[aria-pressed=true] { background:#31582c; color:white; }
-.reading-panel input { width:1.1rem; height:1.1rem; accent-color:#31582c; }
+.reading-panel button[aria-pressed=true] { background:#116753; color:white; }
+.reading-panel input { width:1.1rem; height:1.1rem; accent-color:#116753; }
 .vt-bar .vt-icon {margin-left:0;flex-shrink:0}
 .vt-bar .vt-menu {flex-shrink:0}
 .vt-bar nav {gap:clamp(10px,1.3vw,22px);margin-left:1%}
@@ -164,4 +164,40 @@ html.lite {scroll-behavior:auto}
   .vt-row,.vt-heading {flex-wrap:wrap}
   .vt-copy input {font-size:1rem}
   .vt-copy h1 {font-size:clamp(30px,10.4vw,62px)}
+}
+
+/* Election desk */
+.chat-page {padding-block:clamp(16px,3vw,36px) 44px}
+.chat-heading {position:relative;overflow:hidden;padding:10px 0 24px}
+.chat-heading h1 {font-size:clamp(1.9rem,3.4vw,2.85rem);line-height:1.12;letter-spacing:-.035em;margin-top:8px;max-width:76%}
+.chat-heading svg {position:absolute;right:0;bottom:-8%;width:22%;height:auto}
+.chat-settings {border-top:3px solid var(--accent);padding:16px 20px}
+.chat-settings button:not(.vt-action),.chat-compose button:not(.vt-action),.chat-suggestions button {
+  border-color:var(--border-dark);background:var(--bg-card);color:var(--text-soft);font-weight:500
+}
+.chat-settings button:not(.vt-action):hover,.chat-compose button:not(.vt-action):hover,.chat-suggestions button:hover {
+  background:var(--primary-50);border-color:var(--primary);color:var(--primary)
+}
+.chat-settings .select {max-width:100%}
+.chat-log {position:relative;padding:clamp(14px,2vw,26px);min-height:240px;max-height:58vh;scrollbar-gutter:stable}
+.chat-log:has(.chat-question) {min-height:clamp(260px,38vh,440px)}
+.chat-question {background:#174674;font-size:.96rem;line-height:1.55;border-bottom-right-radius:3px}
+.chat-response::before {content:'VaadaBot';display:block;color:var(--primary);font-weight:700;margin-bottom:10px;border-left:3px solid var(--accent);padding-left:9px}
+.chat-response .answer-markdown {margin-bottom:14px}
+.chat-response details {border-color:var(--border)}
+.chat-compose .input {font-size:1rem}
+.chat-compose button {min-height:44px}
+.chat-suggestions button {text-align:left;font-size:.82rem}
+.chat-page .vt-action {border-radius:9px}
+@media (max-width:640px) {
+  .chat-heading svg {display:none}
+  .chat-heading h1 {max-width:100%}
+  .chat-settings {padding:12px}
+  .chat-settings > div {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+  .chat-settings button {padding:10px 6px;overflow-wrap:anywhere;height:100%}
+  .chat-settings > div .select {grid-column:1/-1}
+  .chat-settings .select {width:100%!important}
+  .chat-compose .input {flex:1 0 100%}
+  .chat-compose button {flex:1}
+  .chat-log {scrollbar-gutter:auto}
 }

@@ -1,5 +1,5 @@
 // Offline navigation serves a small read-only page. Never cache API or auth responses.
-const cacheName = 'vaadatrack-public-v1';
+const cacheName = 'vaadatrack-public-v2';
 const assets = ['/offline.html','/offline.js','/icon-192.png'];
 self.addEventListener('install', event => event.waitUntil(
   caches.open(cacheName).then(cache => cache.addAll(assets))

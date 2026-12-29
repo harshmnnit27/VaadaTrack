@@ -1,0 +1,47 @@
+.answer-markdown {
+  min-width:0;
+  color:var(--text-soft);
+  font-size:1rem;
+  line-height:1.72;
+  overflow-wrap:anywhere;
+}
+.answer-markdown :is(strong, h1,h2,h3,h4,h5,h6) {color:var(--text)}
+.answer-markdown :is(h1,h2,h3,h4,h5,h6) {
+  font:700 1.15em/1.35 Georgia,serif;
+  margin:1.35em 0 .5em;
+}
+.answer-markdown :is(ul,ol) {padding-left:1.45em; margin:.7em 0}
+.answer-markdown ul {list-style:disc}
+.answer-markdown ol {list-style:decimal}
+.answer-markdown li {margin:.35em 0}
+.answer-markdown li::marker {color:var(--primary);font-weight:700}
+.answer-markdown p {margin:.75em 0}
+.answer-markdown > :first-child {margin-top:0}
+.answer-markdown > :last-child {margin-bottom:0}
+.answer-markdown blockquote {border-left:3px solid var(--accent); padding-left:1em; margin:.8em 0}
+.answer-markdown pre {white-space:pre-wrap}
+.answer-table {
+  max-width:100%;
+  overflow-x:auto;
+  border:1px solid var(--border-dark);
+  border-radius:10px;
+  margin:1em 0;
+  scrollbar-color:var(--primary) var(--bg-muted);
+}
+.answer-table:focus-visible {outline:2px solid var(--primary);outline-offset:2px}
+.answer-table table {width:100%;border-collapse:collapse;font-size:.92em;line-height:1.55;margin:0}
+.answer-table :is(th,td) {padding:.8em 1em;min-width:9em;vertical-align:top;text-align:left}
+.answer-table th {background:#18395c;color:white;font-weight:650}
+.answer-table td {border-top:1px solid var(--border)}
+.answer-table td+td {border-left:1px solid var(--border)}
+.answer-table tbody tr:nth-child(even) {background:var(--bg-muted)}
+.answer-table td:first-child {font-weight:600;color:var(--text)}
+.answer-table td:not(:first-child) {min-width:12em}
+@media (max-width:640px) {
+  .answer-table table,.answer-table tbody,.answer-table tr {display:block}
+  .answer-table thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+  .answer-table td,.answer-table td:not(:first-child) {display:block;min-width:0;padding:.6em 1em;border:0}
+  .answer-table td:first-child {background:#18395c;color:white}
+  .answer-table td::before {content:attr(data-label);display:block;font-size:.84em;font-weight:650;color:var(--primary)}
+  .answer-table td:first-child::before {color:#ffbf7a}
+}

@@ -1,3 +1,4 @@
+import AnswerMarkdown from '../components/common/AnswerMarkdown';
 import { useReading } from '../context/reading';
 import { Deadline, Research } from '../components/promise/Verification';
 import SimpleExplanation from '../components/promise/SimpleExplanation';
@@ -214,7 +215,7 @@ function PromiseDetails({ id }) {
         {isAdmin && promise.recommendation && (
           <section className="rounded-lg border p-4 mb-4 space-y-3 text-sm">
             <h3 className="font-semibold">Private draft · {promise.recommendation.status} · AI confidence {promise.recommendation.score}%</h3>
-            <p className="whitespace-pre-wrap">{promise.recommendation.analysis}</p>
+            <AnswerMarkdown>{promise.recommendation.analysis}</AnswerMarkdown>
             <EvidenceChecks result={promise.recommendation} evidence={promise.evidence} />
             <p>Check the approved evidence below before publishing this status and explanation.</p>
             <div className="flex flex-wrap gap-2">
@@ -225,7 +226,7 @@ function PromiseDetails({ id }) {
         )}
         <EvidenceChecks result={promise} evidence={promise.evidence} />
         {promise.aiAnalysis ? (
-          <p className="text-sm leading-relaxed" style={{ color: 'var(--text-soft)' }}>{promise.aiAnalysis}</p>
+          <AnswerMarkdown>{promise.aiAnalysis}</AnswerMarkdown>
         ) : (
           <p className="text-sm italic" style={{ color: 'var(--text-muted)' }}>
             No published analysis yet.

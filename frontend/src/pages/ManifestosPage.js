@@ -1,3 +1,4 @@
+import AnswerMarkdown from '../components/common/AnswerMarkdown';
 import { useReading } from '../context/reading';
 import { publisher } from '../components/common/provenance';
 import { regions, regionFor } from '../components/insights/data';
@@ -6,7 +7,6 @@ import { manifestoAPI, partyAPI, aiAPI } from '../services/api';
 import { LoadingSpinner, EmptyState, CategoryBadge } from '../components/common';
 import CitationList from '../components/common/CitationList';
 import { useAuth } from '../context/AuthContext';
-import ReactMarkdown from 'react-markdown';
 
 function Language({ value, change }) {
   return <label className="block text-sm my-3">OCR language
@@ -377,8 +377,8 @@ export default function ManifestosPage() {
                 </div>
               )}
               {selected.summary && (
-                <div className="mb-4 border-l-2 pl-3 prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed" style={{ color: 'var(--text-soft)', borderColor: 'var(--primary)' }}>
-                  <ReactMarkdown>{selected.summary}</ReactMarkdown>
+                <div className="mb-4 border-l-2 pl-3 min-w-0" style={{ color: 'var(--text-soft)', borderColor: 'var(--primary)' }}>
+                  <AnswerMarkdown>{selected.summary}</AnswerMarkdown>
                 </div>
               )}
 
@@ -411,8 +411,8 @@ export default function ManifestosPage() {
                   {answer && (
                     <div className="rounded-lg p-5" style={{ backgroundColor: 'var(--primary-50)' }}>
                       <h4 className="font-medium text-sm mb-2" style={{ color: 'var(--text)' }}>Answer:</h4>
-                      <div className="prose prose-sm dark:prose-invert max-w-none prose-p:leading-relaxed prose-li:marker:text-primary">
-                        <ReactMarkdown>{answer.answer}</ReactMarkdown>
+                      <div className="min-w-0">
+                        <AnswerMarkdown>{answer.answer}</AnswerMarkdown>
                       </div>
                       <CitationList sources={answer.sources} title="Relevant manifesto sections" />
                     </div>

@@ -20,7 +20,7 @@ export default function Speech({text, language}) {
     engine.cancel();
     if (playing) { active.current=null; setPlaying(false); return; }
     setFailed(false);
-    const speech=new window.SpeechSynthesisUtterance(text.replace(/[*#_`]/g,''));
+    const speech=new window.SpeechSynthesisUtterance(text.replace(/^\s*\|?([ :|-]*---[ :|-]*)\|?\s*$/gm,'').replace(/<br\s*\/?>|\|/gi,', ').replace(/[*#_`]/g,''));
     speech.lang=locale(language,text);
     speech.rate=0.93;
     active.current=speech;

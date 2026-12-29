@@ -1,8 +1,9 @@
+import Parliament from '../components/layout/Parliament';
+import AnswerMarkdown from '../components/common/AnswerMarkdown';
 import { useReading } from '../context/reading';
 import Speech, { locale } from '../components/common/Speech';
 import { languages } from '../context/reading';
 import React, { useEffect, useRef, useState } from 'react';
-import ReactMarkdown from 'react-markdown';
 import { manifestoAPI } from '../services/api';
 import { streamAnswer } from '../services/chatStream';
 import { useAuth } from '../context/AuthContext';
@@ -44,10 +45,13 @@ function Assistant({ account }) {
       .catch(() => setFailed(true));
   }, [mode, docs.length]);
 
-  return <div className="max-w-4xl mx-auto px-4 py-8">
-    <p className="vt-kicker">VaadaBot</p>
-    <h1 className="text-3xl mt-2 mb-5">{t('Ask about election promises')}</h1>
-    <div className="card p-4 mb-4">
+  return <div className="chat-page max-w-5xl mx-auto px-4 py-8">
+    <div className="chat-heading">
+      <Parliament/>
+      <p className="vt-kicker">VaadaBot</p>
+      <h1>{t('Ask about election promises')}</h1>
+    </div>
+    <div className="chat-settings card p-4 mb-4">
       <div className="flex flex-wrap gap-2 items-center">
         {modes.map((name, i) => <button key={name} aria-pressed={mode === i}
           className={mode === i ? 'vt-action' : 'px-3 py-2 rounded-lg border'}
@@ -90,10 +94,13 @@ function Conversation({ storageKey, ids, ready, language }) {
     request.current?.abort();
     voice.current?.abort();
   }, []);
+  const latestQuestion = draft?.[0] || messages[messages.length - 2];
   useEffect(() => {
     const box = windowRef.current;
-    box.scrollTop = box.scrollHeight;
-  }, [draft, messages]);
+    // Keep the start of a new answer visible as it streams.
+    const question = box.querySelector('.chat-question:last-of-type');
+    if (question) box.scrollTop = question.offsetTop - 16;
+  }, [latestQuestion]);
 
   function save(next) {
     setMessages(next);
@@ -150,27 +157,27 @@ function Conversation({ storageKey, ids, ready, language }) {
       <button disabled={!!draft || !messages.length} onClick={() => { setError(''); save([]); }}
         className="underline disabled:opacity-50">{t('Clear chat')}</button>
     </div>
-    <div ref={windowRef} className="card p-4 space-y-4 overflow-y-auto" style={{ height: 'clamp(260px,42vh,520px)' }}>
+    <div ref={windowRef} className="chat-log card space-y-5 overflow-y-auto">
       {!messages.length && !draft && <div className="text-center py-12">
         <h2 className="text-xl mb-2">{ready ? t('What would you like to know?') : 'Choose a manifesto to start'}</h2>
         <p>{!ready || ids.length ? 'Ask about a policy, a specific target or an election deadline.' : 'Try a suggested question below or write your own.'}</p>
       </div>}
       {[...messages, ...(draft || [])].map((msg, i) => msg.role === 'user' ?
-        <p className="ml-auto rounded-xl px-4 py-3 max-w-[85%] w-fit break-words text-white bg-emerald-800" key={i}>{msg.content}</p> :
-        <div key={i} className="prose prose-sm dark:prose-invert max-w-none break-words">
-          <ReactMarkdown skipHtml allowedElements={['p','strong','em','ul','ol','li','h1','h2','h3','blockquote','code','br']} unwrapDisallowed>
+        <p className="ml-auto rounded-xl px-4 py-3 max-w-[85%] w-fit break-words text-white chat-question" key={i}>{msg.content}</p> :
+        <div key={i} className="chat-response min-w-0 break-words">
+          <AnswerMarkdown>
             {msg.content || 'Preparing answer…'}
-          </ReactMarkdown>
+          </AnswerMarkdown>
           {i < messages.length && <Speech text={msg.content} language={msg.language}/>}
           <CitationList sources={msg.sources}/>
         </div>)}
     </div>
     {error && <p role="alert" className="my-2 text-red-600">{error}</p>}
-    <div className="flex flex-wrap gap-2 my-3">
+    <div className="chat-suggestions flex flex-wrap gap-2 my-3">
       {(messages.length ? followUps : starters).map(q => <button key={q} className="text-xs border rounded-full px-3 py-2"
         disabled={!!draft} onClick={() => setInput(q)}>{q}</button>)}
     </div>
-    <form onSubmit={send} className="flex gap-2 flex-wrap">
+    <form onSubmit={send} className="chat-compose flex gap-2 flex-wrap">
       <input aria-label="Question" className="input flex-1 min-w-0" value={input} maxLength={4000}
         disabled={!!draft} onChange={e => setInput(e.target.value)} placeholder={t('Ask VaadaBot…')} />
       {Recognition && <button type="button" disabled={!!draft} onClick={dictate} className="border rounded-lg px-3">

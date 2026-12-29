@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import ManifestosPage from './pages/ManifestosPage';
 import { manifestoAPI } from './services/api';
 
+jest.mock('remark-gfm', () => () => {});
 jest.mock('react-markdown', () => ({ children }) => children, { virtual: true });
 jest.mock('./context/AuthContext', () => ({ useAuth: () => ({ isAdmin: true }) }));
 jest.mock('./services/api', () => ({

@@ -8,21 +8,21 @@
    Dark-mode overrides via .dark on <html>
 ───────────────────────────────────────────────────────── */
 :root {
-  --bg:          #faf6eb;
-  --bg-card:     #fffdf6;
-  --bg-muted:    #f3eddb;
-  --border:      #dfd5bb;
-  --border-dark: #caba9b;
+  --bg:          #f7f6f2;
+  --bg-card:     #ffffff;
+  --bg-muted:    #edf2f6;
+  --border:      #dce3ea;
+  --border-dark: #c1cedb;
 
-  --text:        #203523;
-  --text-soft:   #424b36;
-  --text-muted:  #69664f;
-  --text-faint:  #80765f;
+  --text:        #102c49;
+  --text-soft:   #31465a;
+  --text-muted:  #53667b;
+  --text-faint:  #607288;
 
-  --primary:     #31582c;
-  --primary-50:  #eaf0d8;
-  --primary-100: #d8e4bf;
-  --accent:      #bc491e;
+  --primary:     #116753;
+  --primary-50:  #e6f5ef;
+  --primary-100: #c7e5d9;
+  --accent:      #b34b0d;
 
   --nav-bg:      rgba(255,255,255,0.90);
   --nav-border:  rgba(0,0,0,0.07);
@@ -30,27 +30,26 @@
   --shadow-hover: 0 4px 12px rgba(0,0,0,0.08), 0 2px 4px rgba(0,0,0,0.04);
 }
 
-/* Dark palette
-   bg #141e16, panels #1e2c20, borders rgba(233,223,185,0.09) */
+/* Dark palette */
 .dark {
-  --bg:          #141e16;
-  --bg-card:     #1e2c20;
-  --bg-muted:    #263627;
-  --border:      rgba(233,223,185,0.09);
-  --border-dark: rgba(233,223,185,0.16);
+  --bg:          #0b1728;
+  --bg-card:     #12243a;
+  --bg-muted:    #1c314a;
+  --border:      rgba(167,195,225,0.17);
+  --border-dark: rgba(167,195,225,0.32);
 
-  --text:        #fff3d7;
-  --text-soft:   #e2e0c7;
-  --text-muted:  #babba1;
-  --text-faint:  #a3a889;
+  --text:        #f8fafc;
+  --text-soft:   #dbe6f2;
+  --text-muted:  #b1c3d6;
+  --text-faint:  #9baec3;
 
-  --primary:     #b1d794;
-  --primary-50:  rgba(161,194,113,0.10);
-  --primary-100: rgba(161,194,113,0.18);
-  --accent:      #faa73f;
+  --primary:     #76dec0;
+  --primary-50:  rgba(88,206,173,0.10);
+  --primary-100: rgba(88,206,173,0.18);
+  --accent:      #ffad5b;
 
-  --nav-bg:      rgba(20,30,22,0.88);
-  --nav-border:  rgba(233,223,185,0.07);
+  --nav-bg:      rgba(11,23,40,0.88);
+  --nav-border:  rgba(167,195,225,0.07);
   --shadow-card: 0 1px 3px rgba(0,0,0,0.4),  0 1px 2px rgba(0,0,0,0.3);
   --shadow-hover: 0 4px 16px rgba(0,0,0,0.55), 0 2px 4px rgba(0,0,0,0.4);
 }
@@ -96,10 +95,10 @@
            px-4 py-2 rounded-lg text-sm font-medium
            bg-primary text-white
            hover:bg-primary-dark active:bg-primary-dark
-           dark:bg-[#fff3d7] dark:text-[#141e16]
+           dark:bg-[#f8fafc] dark:text-[#0b1728]
            dark:hover:bg-white
            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-900 focus-visible:ring-offset-2
-           dark:focus-visible:ring-[#fff3d7]
+           dark:focus-visible:ring-[#f8fafc]
            transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed;
   }
 
@@ -108,8 +107,8 @@
            px-4 py-2 rounded-lg text-sm font-medium
            bg-white text-gray-800 border
            hover:bg-gray-50
-           dark:bg-transparent dark:text-[#e2e0c7] dark:border-[rgba(233,223,185,0.12)]
-           dark:hover:bg-[rgba(233,223,185,0.06)] dark:hover:border-[rgba(233,223,185,0.22)]
+           dark:bg-transparent dark:text-[#dbe6f2] dark:border-[rgba(167,195,225,0.12)]
+           dark:hover:bg-[rgba(167,195,225,0.06)] dark:hover:border-[rgba(167,195,225,0.22)]
            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300
            transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed;
     border-color: var(--border);
@@ -119,7 +118,7 @@
     @apply inline-flex items-center justify-center gap-1.5
            px-3 py-1.5 rounded-lg text-sm font-medium
            text-gray-600 hover:text-gray-900 hover:bg-gray-100
-           dark:text-[#babba1] dark:hover:text-[#fff3d7] dark:hover:bg-[rgba(233,223,185,0.07)]
+           dark:text-[#b1c3d6] dark:hover:text-[#f8fafc] dark:hover:bg-[rgba(167,195,225,0.07)]
            focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gray-300
            transition-all duration-150;
   }
@@ -192,9 +191,9 @@
 ───────────────────────────────────────────────────────── */
 ::-webkit-scrollbar { width: 5px; height: 5px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: #caba9b; border-radius: 99px; }
-.dark ::-webkit-scrollbar-thumb { background: rgba(233,223,185,0.15); }
-::-webkit-scrollbar-thumb:hover { background: #80765f; }
+::-webkit-scrollbar-thumb { background: #c1cedb; border-radius: 99px; }
+.dark ::-webkit-scrollbar-thumb { background: rgba(167,195,225,0.15); }
+::-webkit-scrollbar-thumb:hover { background: #607288; }
 
 /* ─────────────────────────────────────────────────────────
    Animations

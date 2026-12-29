@@ -3,7 +3,7 @@
 .personal nav,.personal-actions,.personal-row,.personal-actions button { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
 .personal nav { margin-bottom:20px; }
 .personal nav a,.personal-actions button { padding:10px 14px; border-radius:9px; font-weight:600; background:var(--bg-card); border:1px solid var(--border); }
-.personal nav a[aria-current],.personal-actions button[aria-pressed=true] { background:#31582c; color:white; border-color:#31582c; }
+.personal nav a[aria-current],.personal-actions button[aria-pressed=true] { background:#116753; color:white; border-color:#116753; }
 .personal nav b { margin-left:6px; }
 .personal-row { border-top:1px solid var(--border); justify-content:space-between; padding:18px 0; color:var(--text-muted); }
 .personal-row>span,.personal-row>a { flex:1 1 280px; }

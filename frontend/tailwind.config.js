@@ -6,25 +6,25 @@ module.exports = {
     extend: {
       colors: {
         primary: {
-          DEFAULT: '#31582c',
-          light: '#49743b',
-          dark: '#203f22',
-          50: '#eaf0d8',
-          100: '#d8e4bf',
+          DEFAULT: '#116753',
+          light: '#17846c',
+          dark: '#0b4e42',
+          50: '#e6f5ef',
+          100: '#c7e5d9',
         },
         accent: {
-          DEFAULT: '#bc491e',
+          DEFAULT: '#b34b0d',
           light: '#fb923c',
           dark: '#ea580c',
         },
         surface: {
-          DEFAULT: '#faf6eb',
-          card: '#fffdf6',
-          muted: '#f3eddb',
+          DEFAULT: '#f7f6f2',
+          card: '#ffffff',
+          muted: '#edf2f6',
         },
         border: {
-          DEFAULT: '#dfd5bb',
-          dark: '#caba9b',
+          DEFAULT: '#dce3ea',
+          dark: '#c1cedb',
         },
       },
       fontFamily: {
